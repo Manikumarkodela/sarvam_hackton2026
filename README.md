@@ -2,7 +2,7 @@
 
 KisanMitra AI is a multilingual voice farm record for farmers growing any crop. A farmer describes work in their preferred language, checks what the app heard and confirms the entry. The app then updates the season’s records, expenses and stock.
 
-This project is in the planning stage for the Sarvam Year-End Hackathon 2026 (Open Initiative). The [project instructions](AGENTS.md) describe the planned implementation.
+Built for the Sarvam Year-End Hackathon 2026 (Open Initiative). The FastAPI server has a health endpoint. The farm workflows below are planned. See the [project instructions](AGENTS.md) for the build order.
 
 ## How farmers will use the website
 
@@ -25,6 +25,41 @@ For example, if a farmer confirms using 5 kg of fertilizer from a stock of 20 kg
 
 For advice about crops, pesticides or doses, the app directs farmers to an agriculture officer.
 
-## Planned implementation
+## Planned architecture
 
-A single HTML and JavaScript page connects to a Python FastAPI backend. Sarvam’s `saaras:v4` transcribes speech, `sarvam-105b` selects a tool and fills in fields, and `bulbul:v3` speaks the reply. Python calculates costs and stock balances. SQLite saves each confirmed fertilizer application, stock change and expense together in one transaction.
+```mermaid
+flowchart TD
+    A["Phone browser · crop, language and voice"] --> B["FastAPI · app/main.py"]
+    B --> C["Saaras v4 · transcribe speech"]
+    C --> D["Sarvam 105B · select tool and extract fields"]
+    D --> E{"Python · validate request"}
+    E -->|Question| F["Read from SQLite"]
+    E -->|Missing details or insufficient stock| G["Ask for details or explain refusal"]
+    E -->|Valid entry| H["Calculate cost and read back proposal"]
+    H --> P["Bulbul v3 · play proposal in browser"]
+    P --> I{"Farmer confirms?"}
+    I -->|No| J["Discard proposal"]
+    I -->|Yes| K["SQLite · recheck stock and commit changes"]
+    F --> L["Bulbul v3 · speak reply"]
+    G --> L
+    J --> L
+    K -->|Stock changed| G
+    K -->|Saved| L
+    L --> A
+```
+
+The browser displays the transcript and plays the reply in the selected language. For a fertilizer entry, Python calculates the cost and SQLite records the activity, deducts stock and adds the expense in one transaction. A query or cancellation leaves the records untouched.
+
+## Local setup on Windows
+
+Run these commands in PowerShell from the project directory with Python 3.12. On a fresh checkout, copy the template once and enter your Sarvam key in the local `.env` file when voice features are ready.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+.\.venv\Scripts\python.exe -m pytest
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
+```
+
+Open [the health endpoint](http://127.0.0.1:8000/health) to check for `{"status":"ok"}`. The server and setup test run without a Sarvam key.
