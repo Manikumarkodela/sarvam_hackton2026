@@ -18,7 +18,7 @@ const pages = [
 ]
 
 function App() {
-  const [lang, setLang] = useState(1)
+  const [lang, setLang] = useState(0)
   const [page, setPage] = useState(pages.find(([id]) => location.hash === '#' + id)?.[0] || 'home')
   const [crop, setCrop] = useState(0)
   const [farms, setFarms] = useState({})

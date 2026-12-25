@@ -2,7 +2,7 @@
 
 KisanMitra AI is a multilingual voice farm record for farmers growing any crop. A farmer describes work in their preferred language, checks what the app heard and confirms the entry. The app then updates the season’s records, expenses and stock.
 
-Built for the Sarvam Year-End Hackathon 2026 (Open Initiative). The React, Tailwind and shadcn/ui prototype opens in Telugu with an English switch. Farm records are sample data held in the current tab. Reloading resets them.
+Built for the Sarvam Year-End Hackathon 2026 (Open Initiative). The React, Tailwind and shadcn/ui prototype opens in English. Select **తెలుగు** to switch to Telugu. Farm records are sample data held in the current tab. Reloading resets them.
 
 The microphone uses browser speech recognition where supported. The keyboard opens the same assistant. Try asking “నా ఖర్చు ఎంత?” or select the urea entry option to review a fertilizer application. FastAPI calculates the proposed cost and checks stock. The Sarvam and SQLite workflows below are planned.
 
