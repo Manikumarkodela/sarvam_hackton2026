@@ -1,0 +1,44 @@
+import * as Dialog from '@radix-ui/react-dialog'
+import { Slot } from '@radix-ui/react-slot'
+import { cva } from 'class-variance-authority'
+import { clsx } from 'clsx'
+import { twMerge } from 'tailwind-merge'
+import { X } from 'lucide-react'
+
+const buttonVariants = cva(
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 font-semibold transition-colors disabled:opacity-50',
+  {
+    variants: {
+      variant: {
+        default: 'bg-primary text-white hover:bg-forest',
+        outline: 'border border-line bg-paper hover:bg-leaf',
+        ghost: 'hover:bg-leaf',
+      },
+    },
+    defaultVariants: { variant: 'default' },
+  },
+)
+
+export function Button({ className, variant, asChild, ...props }) {
+  const Component = asChild ? Slot : 'button'
+  return <Component className={twMerge(clsx(buttonVariants({ variant }), className))} {...props} />
+}
+
+export function Sheet({ title, close, children }) {
+  return (
+    <Dialog.Root open onOpenChange={open => !open && close()}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-forest/40" />
+        <Dialog.Content aria-describedby={undefined} className="sheet fixed z-50 w-full max-w-md overflow-y-auto bg-paper p-6 shadow-xl">
+          <div className="mb-5 flex items-center justify-between gap-2">
+            <Dialog.Title className="text-xl font-bold">{title}</Dialog.Title>
+            <Dialog.Close aria-label="Close / మూసివేయి" className="grid size-11 place-items-center rounded-full hover:bg-leaf">
+              <X size={22} />
+            </Dialog.Close>
+          </div>
+          {children}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}

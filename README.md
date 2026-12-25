@@ -2,7 +2,9 @@
 
 KisanMitra AI is a multilingual voice farm record for farmers growing any crop. A farmer describes work in their preferred language, checks what the app heard and confirms the entry. The app then updates the season’s records, expenses and stock.
 
-Built for the Sarvam Year-End Hackathon 2026 (Open Initiative). The FastAPI server has a health endpoint. The farm workflows below are planned. See the [project instructions](AGENTS.md) for the build order.
+Built for the Sarvam Year-End Hackathon 2026 (Open Initiative). The React, Tailwind and shadcn/ui prototype opens in Telugu with an English switch. Farm records are sample data held in the current tab. Reloading resets them.
+
+The microphone uses browser speech recognition where supported. The keyboard opens the same assistant. Try asking “నా ఖర్చు ఎంత?” or select the urea entry option to review a fertilizer application. FastAPI calculates the proposed cost and checks stock. The Sarvam and SQLite workflows below are planned.
 
 ## How farmers will use the website
 
@@ -52,14 +54,16 @@ The browser displays the transcript and plays the reply in the selected language
 
 ## Local setup on Windows
 
-Run these commands in PowerShell from the project directory with Python 3.12. On a fresh checkout, copy the template once and enter your Sarvam key in the local `.env` file when voice features are ready.
+Run these commands in PowerShell from the project directory with Python 3.12 and Node.js 22. On a fresh checkout, copy the template once and enter your Sarvam key in the local `.env` file when voice features are ready.
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 .\.venv\Scripts\python.exe -m pytest
+npm ci
+npm run build
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
 
-Open [the health endpoint](http://127.0.0.1:8000/health) to check for `{"status":"ok"}`. The server and setup test run without a Sarvam key.
+Open [KisanMitra AI](http://127.0.0.1:8000/) or check the [health endpoint](http://127.0.0.1:8000/health). For live frontend changes, keep FastAPI running and start `npm run dev` in another terminal. The prototype runs without a Sarvam key.

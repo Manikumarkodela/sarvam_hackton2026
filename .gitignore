@@ -5,3 +5,6 @@ __pycache__/
 pytest-cache-files-*/
 *.sqlite*
 *.db
+node_modules/
+dist/
+.browser-check/
