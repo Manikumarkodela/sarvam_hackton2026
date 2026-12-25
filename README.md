@@ -52,18 +52,31 @@ flowchart TD
 
 The browser displays the transcript and plays the reply in the selected language. For a fertilizer entry, Python calculates the cost and SQLite records the activity, deducts stock and adds the expense in one transaction. A query or cancellation leaves the records untouched.
 
-## Local setup on Windows
+## Run the app on Windows
 
-Run these commands in PowerShell from the project directory with Python 3.12 and Node.js 22. On a fresh checkout, copy the template once and enter your Sarvam key in the local `.env` file when voice features are ready.
+**Already set up?** Open [KisanMitra AI](http://127.0.0.1:8000/). If the page doesn’t load, open PowerShell in the project folder and run:
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn app.main:app
+```
+
+Keep PowerShell open while you use the app. Press **Ctrl+C** to stop it.
+
+### First time on this computer
+
+Install Python 3.12 and Node.js 22. Open PowerShell in the project folder and run these commands once, one line at a time.
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-.\.venv\Scripts\python.exe -m pytest
 npm ci
 npm run build
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
 
-Open [KisanMitra AI](http://127.0.0.1:8000/) or check the [health endpoint](http://127.0.0.1:8000/health). For live frontend changes, keep FastAPI running and start `npm run dev` in another terminal. The prototype runs without a Sarvam key.
+Now run the start command above. The prototype works without a Sarvam key.
+
+### Editing the app
+
+Keep the server running and enter `npm run dev` in a second PowerShell window. Open the address it prints to see frontend changes as you edit. Run `npm run build` to update the version served on port 8000.
+
+Run `.\.venv\Scripts\python.exe -m pytest` to check the backend.
