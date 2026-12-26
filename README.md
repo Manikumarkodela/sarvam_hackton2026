@@ -1,33 +1,37 @@
 # KisanMitra AI
 
-KisanMitra AI is a multilingual voice farm record for farmers growing any crop. A farmer describes work in their preferred language, checks what the app heard and confirms the entry. The app then updates the season’s records, expenses and stock.
+KisanMitra AI helps farmers record fieldwork and check expenses, fertilizer stock and upcoming tasks by speaking or typing. The mobile-friendly website supports English and Telugu and is designed for farmers growing any crop.
 
-Built for the Sarvam Year-End Hackathon 2026 (Open Initiative). The React, Tailwind and shadcn/ui prototype opens in English. Select **తెలుగు** to switch to Telugu. Farm records are sample data held in the current tab. Reloading resets them.
+Built for the **Sarvam Year-End Hackathon 2026** (Open Initiative).
 
-The microphone uses browser speech recognition where supported. The keyboard opens the same assistant. Try asking “నా ఖర్చు ఎంత?” or select the urea entry option to review a fertilizer application. FastAPI calculates the proposed cost and checks stock. The Sarvam and SQLite workflows below are planned.
+## Try the assistant
 
-## How farmers will use the website
+The app opens in English. Select **తెలుగు** (Telugu) to switch languages. Tap the microphone to speak or the keyboard icon to type. Try asking “How much did I spend?” or “What is my next task?”
 
-The hackathon website will explain how a spoken farm update becomes a record and let visitors try it on the same page. Farmers will use their phone’s browser, microphone and speaker without placing a call.
+The prototype uses sample records in the current browser tab. Reloading the page resets all changes.
 
-1. Choose a language and crop, then tap the microphone and describe the work or ask a question.
-2. Hear the reply and see the transcript. For a new entry, the app asks for missing details and reads back the proposed record.
-3. Say yes or tap **Confirm** to save. Say no or tap **Cancel** to discard the entry.
+### Record a fertilizer application
 
-For example, if a farmer confirms using 5 kg of fertilizer from a stock of 20 kg priced at ₹6 per kg, the website will show the application, ₹30 in expenses and 15 kg remaining.
+1. Open the assistant and select **Log urea use**.
+2. Enter **5 kg** and select **Review**. The sample farm starts with 40 kg of urea at ₹28 per kg. The assistant shows a cost of ₹140 and 35 kg remaining.
+3. Select **Confirm** to add the application to Farm memory, update stock and increase the season’s expenses by ₹140. Select **Cancel** to leave all three unchanged.
 
-## Planned features
+If the requested quantity exceeds available stock, the assistant explains how much is available and asks for a smaller quantity.
 
-- Record fertilizer use and count its cost once, when the farmer applies it.
-- Answer questions about past work, spending and remaining stock.
-- Ask for missing details such as quantity, unit, price or date. Reject applications that exceed available stock and explain why.
-- Calculate labour costs from the number of workers and the wage per worker.
-- Read out the next task from the farmer’s schedule.
-- Simulate worker outreach with the farmer’s approval. The interface labels it “Simulated” and sends no calls or messages.
+## What you can do today
 
-For advice about crops, pesticides or doses, the app directs farmers to an agriculture officer.
+- **Farm memory** shows recent fieldwork and lets you filter by fertilizer use.
+- **Expenses** shows the season total and individual costs.
+- **Tasks** lets you add work to the schedule and mark it complete.
+- **Workers** lets you approve a simulated invitation. The app sends no messages or calls.
 
-## Planned architecture
+## How it works
+
+The React interface uses Tailwind CSS and shadcn/ui. Speech recognition and spoken replies depend on browser support. The assistant matches common questions and sends fertilizer quantities to FastAPI at `POST /api/preview`. Python checks stock and calculates the cost before the farmer confirms the entry.
+
+## Planned Sarvam and SQLite integration
+
+The next phase will use Sarvam for speech and request interpretation, and SQLite for permanent farm records. Planned features include asking for missing details and calculating labour costs from worker counts and wages.
 
 ```mermaid
 flowchart TD
@@ -50,21 +54,13 @@ flowchart TD
     L --> A
 ```
 
-The browser displays the transcript and plays the reply in the selected language. For a fertilizer entry, Python calculates the cost and SQLite records the activity, deducts stock and adds the expense in one transaction. A query or cancellation leaves the records untouched.
+The planned SQLite transaction will save the activity, stock deduction and expense together after confirmation.
 
 ## Run the app on Windows
 
-**Already set up?** Open [KisanMitra AI](http://127.0.0.1:8000/). If the page doesn’t load, open PowerShell in the project folder and run:
+### First-time setup
 
-```powershell
-.\.venv\Scripts\python.exe -m uvicorn app.main:app
-```
-
-Keep PowerShell open while you use the app. Press **Ctrl+C** to stop it.
-
-### First time on this computer
-
-Install Python 3.12 and Node.js 22. Open PowerShell in the project folder and run these commands once, one line at a time.
+Install Python 3.12 and Node.js 22. Open PowerShell in the project folder and run these commands once, one line at a time. The prototype works without a Sarvam key.
 
 ```powershell
 python -m venv .venv
@@ -73,7 +69,15 @@ npm ci
 npm run build
 ```
 
-Now run the start command above. The prototype works without a Sarvam key.
+### Start the app
+
+Run this command in PowerShell from the project folder.
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn app.main:app
+```
+
+Open [KisanMitra AI](http://127.0.0.1:8000/) in your browser. Keep PowerShell open while you use the app. Press **Ctrl+C** to stop it.
 
 ### Editing the app
 
