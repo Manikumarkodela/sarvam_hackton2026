@@ -183,7 +183,13 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
     setOpen(true)
     setBusy(true)
     setWarning('')
-    let stream
+    let stream, socket, context
+    const release = () => {
+      socket?.close()
+      context?.close()
+      stream?.getTracks().forEach(track => track.stop())
+      clearTimeout(timer.current)
+    }
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       if (version !== generation.current) {
@@ -194,14 +200,17 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
       if (!mimeType) throw new Error()
       const recorder = new MediaRecorder(stream, { mimeType })
       const chunks = []
-      let discarded = false
-      const stop = () => { if (recorder.state !== 'inactive') recorder.stop() }
-      mic.current = { stop, abort() { discarded = true; stop() } }
+      let finished = false
+      const stop = () => {
+        if (finished) return
+        finished = true
+        release()
+        recorder.stop()
+      }
+      mic.current = { stop, abort() { finished = true; recorder.onstop = null; release(); recorder.stop() } }
       recorder.ondataavailable = event => chunks.push(event.data)
       recorder.onstop = async () => {
-        clearTimeout(timer.current)
-        stream.getTracks().forEach(track => track.stop())
-        if (discarded) return
+        if (version !== generation.current) return
         setListening(false)
         setBusy(true)
         const controller = new AbortController()
@@ -217,8 +226,43 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
         }
       }
       recorder.start()
+      setText('')
       setListening(true)
       timer.current = setTimeout(stop, 25000)
+      try {
+        context = new AudioContext({ sampleRate: 16000 })
+        if (context.sampleRate !== 16000) return
+        const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
+        socket = new WebSocket(protocol + '//' + location.host + '/api/assistant/stream?language=' + language)
+        socket.onmessage = event => {
+          if (finished) return
+          const result = JSON.parse(event.data)
+          if (!result.text?.trim()) return
+          setText(result.text)
+          if (result.final) {
+            mic.current.abort()
+            mic.current = null
+            setListening(false)
+            ask(result.text)
+          }
+        }
+        await context.audioWorklet.addModule('/pcm.js')
+        if (finished) return
+        const node = new AudioWorkletNode(context, 'microphone')
+        const buffered = []
+        socket.onopen = () => {
+          for (const frame of buffered) socket.send(frame)
+          buffered.length = 0
+        }
+        node.port.onmessage = event => {
+          if (socket.readyState === WebSocket.CONNECTING) buffered.push(event.data)
+          if (socket.readyState === WebSocket.OPEN) socket.send(event.data)
+        }
+        context.createMediaStreamSource(stream).connect(node).connect(context.destination)
+        await context.resume()
+      } catch {
+        socket?.close()
+      }
     } catch {
       stream?.getTracks().forEach(track => track.stop())
       if (version === generation.current) setReply(t('Check microphone access or type below.', 'మైక్ అనుమతి చూడండి లేదా టైప్ చేయండి.'))
@@ -239,7 +283,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
                 <i key={index} style={{ height }} />)}
             </div>
           ))}
-          <button className="mic" aria-label={label} onClick={listen}><Mic strokeWidth={1.8} /></button>
+          <button className={`mic ${listening ? 'listening' : ''}`} aria-label={label} onClick={listen}><Mic strokeWidth={1.8} /></button>
         </div>
         <div className="prompt flex items-center justify-center gap-1">
           <button className="min-h-11 font-semibold" onClick={listen}>{label}</button>

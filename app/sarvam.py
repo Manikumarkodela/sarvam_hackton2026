@@ -1,10 +1,12 @@
+import asyncio
 import json
+from urllib.parse import urlencode
 import os
 from pathlib import Path
 from typing import Literal
 
 import httpx
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, WebSocket
 from pydantic import BaseModel, Field, ValidationError
 
 router = APIRouter(prefix="/api/assistant")
@@ -74,6 +76,52 @@ async def intent(query: Query):
         return Action.model_validate(json.loads(function["arguments"]))
     except (KeyError, IndexError, ValueError, TypeError, ValidationError):
         raise HTTPException(502, "Could not interpret the request.") from None
+
+
+@router.websocket("/stream")
+async def stream_speech(socket: WebSocket, language: Language):
+    if socket.headers.get("origin", "").split("://")[-1] != socket.headers.get("host"):
+        await socket.close(code=1008)
+        return
+    await socket.accept()
+    params = urlencode(dict(language_code=language, model="saaras:v4", encoding="linear16",
+                            sample_rate=16000, silence_duration_ms=650, min_speech_duration_ms=150))
+    try:
+        from websockets.asyncio.client import connect
+        async with asyncio.timeout(35), connect(
+            "wss://api.sarvam.ai/speech-to-text-realtime/ws?" + params,
+            additional_headers={"api-subscription-key": api_key()}, close_timeout=1,
+        ) as upstream:
+            async def upload():
+                remaining = 800000
+                async for frame in socket.iter_bytes():
+                    remaining -= len(frame)
+                    if remaining < 0:
+                        raise ValueError()
+                    await upstream.send(frame)
+
+            async def download():
+                async for raw in upstream:
+                    message = json.loads(raw)
+                    event = message["event"]
+                    if event == "error":
+                        break
+                    if event in ("transcript.partial", "transcript.final"):
+                        final = event == "transcript.final"
+                        await socket.send_json({"text": message["text"], "final": final})
+                        if final:
+                            break
+            tasks = [asyncio.create_task(upload()), asyncio.create_task(download())]
+            try:
+                await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            finally:
+                for task in tasks:
+                    task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
+    except Exception:
+        pass
+    finally:
+        await socket.close()
 
 
 @router.post("/transcribe")
