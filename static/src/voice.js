@@ -85,6 +85,7 @@ export function startVoice({ url, nextTask, extraSpend, status, transcript, revi
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ farm, crop, season, next_task: nextTask, extra_spend: extraSpend }),
     })
+    if (response.status === 429) return fail('rate')
     if (!response.ok) return fail(response.status === 503 ? 'credentials' : 'unavailable')
     const config = await response.json()
     if (ended) return

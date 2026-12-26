@@ -35,6 +35,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
   const voice = useRef(null)
   const request = useRef(null)
   const t = (en, te) => lang ? te : en
+  const rateMessage = t('Too many requests. Wait a few minutes and try again.', 'చాలా అభ్యర్థనలు వచ్చాయి. కొన్ని నిమిషాల తర్వాత మళ్లీ ప్రయత్నించండి.')
   const playback = useRef(null)
   const generation = useRef(0)
   const language = lang ? 'te-IN' : 'en-IN'
@@ -58,8 +59,9 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
       if (version !== generation.current) return
       playback.current = new Audio('data:audio/wav;base64,' + audio)
       await playback.current.play()
-    } catch {
-      if (version === generation.current) setWarning(t('Audio unavailable. Read the reply or tap Repeat.', 'ధ్వని అందుబాటులో లేదు. సమాధానం చదవండి.'))
+    } catch (error) {
+      if (version === generation.current) setWarning(error.message === 'rate' ? rateMessage :
+        t('Audio unavailable. Read the reply or tap Repeat.', 'ధ్వని అందుబాటులో లేదు. సమాధానం చదవండి.'))
     }
   }
 
@@ -181,8 +183,9 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
         turns.current = [...turns.current, { role: 'user', content: input }, { role: 'assistant', content: message }].slice(-8)
         answer(message)
       }
-    } catch {
-      if (!controller.signal.aborted) setReply(t('Could not reach the assistant. Please retry.', 'సహాయకుడు అందుబాటులో లేరు. మళ్లీ ప్రయత్నించండి.'))
+    } catch (error) {
+      if (!controller.signal.aborted) setReply(error.message === 'rate' ? rateMessage :
+        t('Could not reach the assistant. Please retry.', 'సహాయకుడు అందుబాటులో లేరు. మళ్లీ ప్రయత్నించండి.'))
     } finally {
       if (request.current === controller && !controller.signal.aborted) setBusy(false)
     }
@@ -205,6 +208,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
       setVoiceState('')
     }
     const errors = {
+      rate: rateMessage,
       credentials: t('Set LiveKit credentials on the server.', 'సర్వర్‌లో LiveKit వివరాలు నమోదు చేయండి.'),
       limit: t('Voice session ended at the time limit.', 'సమయ పరిమితి ముగిసింది.'),
       microphone: t('Allow microphone access.', 'మైక్ అనుమతి ఇవ్వండి.'),
@@ -258,7 +262,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
       setListening(false)
       setBusy(false)
       const errors = {
-        rate: t('Sarvam rate limit reached. Try again later.', 'సర్వమ్ పరిమితి చేరింది. తర్వాత ప్రయత్నించండి.'),
+        rate: rateMessage,
         format: t('Unsupported audio format. Try another browser.', 'ఆడియో ఫార్మాట్ సరిపోలలేదు. మరో బ్రౌజర్ వాడండి.'),
         key: t('Check the server SARVAM_API_KEY.', 'సర్వర్ SARVAM_API_KEY తనిఖీ చేయండి.'),
         timeout: t('Speech service timed out. Try again.', 'సమయం ముగిసింది. మళ్లీ ప్రయత్నించండి.'),
