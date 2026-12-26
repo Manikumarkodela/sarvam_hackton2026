@@ -1,5 +1,6 @@
 import asyncio
 import json
+from datetime import date
 from unittest.mock import AsyncMock
 
 import httpx
@@ -96,6 +97,26 @@ def test_conversation_followup_and_pending_confirmation(monkeypatch):
         assert payload["tool_choice"] == "auto"
         assert payload["messages"][1:3] == history
         assert client.post("/api/assistant/intent", json={**body, "pending": True}).status_code == 502
+
+
+@pytest.mark.parametrize("text,entry", [
+    ("Meet Ravi tomorrow at 10", {"intent": "add_task", "title": "Meet Ravi", "date": "2026-12-27", "time": "10:00"}),
+    ("Spent 250 on transport today", {"intent": "add_expense", "title": "Transport", "date": "2026-12-26", "amount": 250}),
+])
+def test_new_entry_review(monkeypatch, text, entry):
+    monkeypatch.setattr(sarvam, "today", lambda: date(2026, 12, 26))
+    service = AsyncMock(return_value={"choices": [{"message": {"tool_calls": [
+        {"function": {"name": "route", "arguments": json.dumps(entry)}}
+    ]}}]})
+    monkeypatch.setattr(sarvam, "call", service)
+    with TestClient(app) as client:
+        result = client.post("/api/assistant/intent", json={"text": text, "language": "en-IN"})
+        assert result.status_code == 200
+        assert all(result.json()[key] == value for key, value in entry.items())
+
+
+def test_weekday_resolution():
+    assert sarvam.explicit_day("Meet the workers next Monday", date(2026, 12, 26)) == "2026-12-28"
 
 
 def test_assistant_routes(monkeypatch):

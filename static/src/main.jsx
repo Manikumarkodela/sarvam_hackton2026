@@ -7,7 +7,8 @@ import {
 } from 'lucide-react'
 import { Button, Sheet } from './ui'
 import { Assistant } from './Assistant'
-import { crops, dateLabel, money, sample } from './data'
+import { crops, dateLabel, money, sample, loadSchedule, taskOrder } from './data'
+import { EntryForm } from './EntryForm'
 import './style.css'
 
 const pages = [
@@ -27,6 +28,10 @@ function App() {
   const [filter, setFilter] = useState(false)
   const [voice, setVoice] = useState(false)
   const url = ledgerUrl(crops[crop][0])
+  const scheduleKey = 'kisanmitra.entries:' + url
+  const [schedules, setSchedules] = useState({})
+  const schedule = schedules[url] || loadSchedule(scheduleKey)
+  const [storageError, setStorageError] = useState(false)
   const [loaded, setLoaded] = useState(null)
   const [attempt, retry] = useState(0)
   useEffect(() => {
@@ -40,14 +45,34 @@ function App() {
       .catch(() => { if (!controller.signal.aborted) setLoaded({ url, error: true }) })
     return () => controller.abort()
   }, [url, attempt])
-  const farm = { ...sample, ...farms[crop], ...loaded?.data }
+  const farm = { ...sample, ...farms[crop], ...loaded?.data, tasks: schedule.tasks }
+  const extraSpend = schedule.expenses.reduce((sum, entry) => sum + Math.round(entry.cost * 100), 0) / 100
+  farm.records = [...schedule.expenses, ...(farm.records || [])].sort((a, b) => b.date.localeCompare(a.date))
   const t = (en, te) => lang ? te : en
   const home = page === 'home'
-  const total = farm.total
+  const total = Math.round((farm.total + extraSpend) * 100) / 100
   const pending = farm.tasks.filter(task => !task.done)
   const records = filter ? farm.records?.filter(entry => entry.type === 'fertilizer') : farm.records
   const update = change => setFarms({ ...farms, [crop]: { ...farms[crop], ...change } })
   const close = () => setDialog('')
+  function saveSchedule(change) {
+    const updated = { ...schedule, ...change }
+    try {
+      localStorage.setItem(scheduleKey, JSON.stringify(updated))
+      setSchedules({ ...schedules, [url]: updated })
+      setStorageError(false)
+      return true
+    } catch {
+      setStorageError(true)
+      return false
+    }
+  }
+  function saveEntry(entry) {
+    if (dialog.intent === 'add_task') {
+      return saveSchedule({ tasks: [...schedule.tasks, entry].sort(taskOrder) })
+    }
+    return saveSchedule({ expenses: [{ ...entry, type: 'expense', detail: ['', ''] }, ...schedule.expenses] })
+  }
   function navigate(id, fertilizer = false) {
     setFilter(fertilizer)
     setPage(id)
@@ -99,7 +124,9 @@ function App() {
       {loaded.temporary && <p className="wrap py-2 text-sm" role="status">
         {t('Sample farm only. Records may reset between requests.', 'నమూనా పొలం మాత్రమే. రికార్డులు మళ్లీ మొదటికి రావచ్చు.')}
       </p>}
-      {home && <Assistant {...{ lang, farm, total, url }} save={data => setLoaded({ ...loaded, data: viewOf(data) })} open={voice} setOpen={setVoice} />}
+      {storageError && <p role="alert">{t('Could not save to this browser.', 'ఈ బ్రౌజర్‌లో భద్రపరచలేకపోయాం.')}</p>}
+      {home && <Assistant {...{ lang, farm, total, url, extraSpend }} save={data => setLoaded({ ...loaded, data: viewOf(data) })}
+        open={voice} setOpen={setVoice} reviewEntry={draft => { setVoice(false); setDialog(draft) }} />}
       <div className="wrap content">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-x-3">
@@ -115,6 +142,14 @@ function App() {
           {summary(Sprout, t('Urea stock', 'యూరియా నిల్వ'), farm.stock + ' kg', 'memory', 'green', true)}
           {summary(CalendarDays, t('Pending tasks', 'మిగిలిన పనులు'), pending.length, 'tasks', 'clay')}
         </div>}
+        {(home || page === 'tasks' || page === 'expenses') && <div className="my-4 flex flex-wrap gap-2">
+          {page !== 'expenses' && <Button onClick={() => setDialog({ intent: 'add_task' })}>
+            <Plus size={18} />{t('Add task', 'పని జోడించండి')}
+          </Button>}
+          {page !== 'tasks' && <Button variant="outline" onClick={() => setDialog({ intent: 'add_expense' })}>
+            <Plus size={18} />{t('Add expense', 'ఖర్చు జోడించండి')}
+          </Button>}
+        </div>}
         {!home && <Button className="my-4" onClick={() => { navigate('home'); setVoice(true) }}>
           <Mic size={18} />{t('Ask assistant', 'సహాయకుడిని అడగండి')}
         </Button>}
@@ -128,23 +163,22 @@ function App() {
             </div>}
             {(home ? records.slice(0, 3) : records).map((entry, i) => <div className="row" key={i}>
               <span className={'symbol ' + (entry.type === 'labor' ? 'gold' : 'green')}>
-                {entry.type === 'labor' ? <Users /> : <Sprout />}
+                {entry.type === 'expense' ? <Wallet /> : entry.type === 'labor' ? <Users /> : <Sprout />}
               </span>
               <div className="grow"><strong>{entry.title[lang]}</strong>
-                <p>{entry.date} · {entry.detail[lang]}</p>
+                <p>{entry.date}{entry.detail[lang] && ' · ' + entry.detail[lang]}</p>
               </div>
               <strong>{money(entry.cost)}</strong>
             </div>)}
           </section>}
           {(home || page === 'tasks') && <section>
-            {home ? heading(t('Upcoming tasks', 'రాబోయే పనులు'), 'tasks') :
-              <Button variant="outline" onClick={() => setDialog('task')}><Plus size={18} />{t('Add task', 'పని జోడించండి')}</Button>}
+            {home && heading(t('Upcoming tasks', 'రాబోయే పనులు'), 'tasks')}
             {taskList.map((task, i) => <label className="row cursor-pointer" key={i}>
-              <input type="checkbox" checked={!!task.done} onChange={e => update({
+              <input type="checkbox" checked={!!task.done} onChange={e => saveSchedule({
                 tasks: farm.tasks.map(item => item === task ? { ...item, done: e.target.checked } : item),
               })} />
               <div><strong className={task.done ? 'line-through' : ''}>{task.title[lang]}</strong>
-                <p><Clock3 size={15} />{typeof task.date === 'number' ? dateLabel(task.date, lang) : task.date} · {task.time}</p>
+                <p><Clock3 size={15} />{dateLabel(task.date, lang)}{task.time && ' · ' + task.time}</p>
               </div>
             </label>)}
             {!taskList.length && <p className="mt-4">{t('All tasks complete.', 'అన్ని పనులు పూర్తయ్యాయి.')}</p>}
@@ -174,20 +208,7 @@ function App() {
         'ఖర్చులు, నిల్వ లేదా పనుల గురించి అడగడానికి మైక్ నొక్కండి. మైక్ పని చేయకపోతే టైప్ చేయండి.')}</p>
       <p className="mt-4">{t('Confirmed fertilizer entries are saved for this farm.', 'నమోదు చేసిన ఎరువుల వివరాలు ఈ పొలానికి భద్రపరుస్తాం.')}</p>
     </Sheet>}
-    {dialog === 'task' && <Sheet title={t('Add task', 'పని జోడించండి')} close={close}>
-      <form onSubmit={event => {
-        event.preventDefault()
-        const data = new FormData(event.currentTarget)
-        const title = data.get('title')
-        update({ tasks: [...farm.tasks, { title: [title, title], date: data.get('date'), time: data.get('time') }] })
-        close()
-      }}>
-        <label>{t('Task', 'పని')}<input name="title" required maxLength="100" /></label>
-        <label>{t('Date', 'తేదీ')}<input name="date" type="date" required /></label>
-        <label>{t('Time', 'సమయం')}<input name="time" type="time" required /></label>
-        <Button>{t('Save task', 'పని నమోదు చేయి')}</Button>
-      </form>
-    </Sheet>}
+    {dialog?.intent && <EntryForm draft={dialog} lang={lang} close={close} save={saveEntry} />}
     {dialog?.name && <Sheet title="Simulated" close={close}>
       <p>{dialog.name[lang]} · {dialog.work[lang]} · {dialog.count} {t('workers', 'మంది కూలీలు')}</p>
       <p className="my-4">{t('This is a simulation. No message will be sent.', 'ఇది నమూనా మాత్రమే. సందేశం పంపబడదు.')}</p>

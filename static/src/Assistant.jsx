@@ -20,7 +20,7 @@ async function remote(endpoint, body, signal, type = 'application/json') {
   return response.json()
 }
 
-export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
+export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewEntry, extraSpend }) {
   const [listening, setListening] = useState(false)
   const [text, setText] = useState('')
   const [reply, setReply] = useState('')
@@ -162,6 +162,9 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
         if (action.intent === 'confirm') await confirm()
         else if (action.intent === 'cancel') await close()
         else answer(t('Say yes or no.', 'అవును లేదా వద్దు అని చెప్పండి.'))
+      } else if (action.intent === 'add_task' || action.intent === 'add_expense') {
+        await close()
+        reviewEntry(action)
       } else if (action.intent === 'log') {
         setQuantity(String(action.kg_today || 0))
         if (action.kg_today) await preview(action.kg_today)
@@ -217,9 +220,11 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
       return
     }
     voice.current = module.startVoice({
-      url, nextTask: next?.title[lang] || '', status: setVoiceState, transcript: setConversation,
+      url, nextTask: next ? [next.title[lang], next.date, next.time].filter(Boolean).join(' ') : '',
+      extraSpend, status: setVoiceState, transcript: setConversation,
       error: code => setWarning(errors[code]),
       review: kg => preview(kg),
+      reviewEntry: async draft => { await close(); reviewEntry(draft) },
     })
   }
 

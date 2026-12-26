@@ -1,5 +1,7 @@
 import asyncio
 import json
+import re
+from datetime import timedelta
 from urllib.parse import urlencode
 import os
 from pathlib import Path
@@ -8,6 +10,7 @@ from typing import Literal
 import httpx
 from fastapi import APIRouter, HTTPException, Request, WebSocket
 from pydantic import BaseModel, Field, ValidationError
+from .db import today
 
 router = APIRouter(prefix="/api/assistant")
 Language = Literal["en-IN", "te-IN"]
@@ -57,8 +60,26 @@ class Query(Message):
 
 
 class Action(BaseModel):
-    intent: Literal["spend", "stock", "history", "task", "log", "confirm", "cancel", "advice", "unknown"]
+    intent: Literal["spend", "stock", "history", "task", "log", "confirm", "cancel", "advice", "unknown",
+                    "add_task", "add_expense"]
     kg_today: int | None = Field(default=None, gt=0, le=100000)
+    title: str | None = Field(default=None, max_length=100)
+    date: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    time: str | None = Field(default=None, pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
+    amount: float | None = Field(default=None, ge=0.01, le=100000000)
+
+
+def explicit_day(text, current):
+    days = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+    match = re.search(r"\b(?:next |this )?(" + "|".join(days) + r")\b", text.lower())
+    if match:
+        offset = (days.index(match.group(1)) - current.weekday()) % 7
+        if offset or match.group(0).startswith("next "):
+            return (current + timedelta(days=offset or 7)).isoformat()
+    for word, offset in (("today", 0), ("tomorrow", 1), ("yesterday", -1)):
+        if re.search(rf"\b{word}\b", text.lower()):
+            return (current + timedelta(days=offset)).isoformat()
+    return None
 
 
 @router.post("/intent")
@@ -71,6 +92,10 @@ async def intent(query: Query):
              "spend = total expenditure or cost. "
              "history = list past farm activities, not a spending total. stock = remaining inventory. "
              "task = next scheduled work. log = propose recording urea use. "
+             "For scheduling a meeting, reminder or future work use add_task. For a payment already made "
+             "use add_expense, including the total amount in rupees. Use title for the activity or expense. "
+             "Use date in YYYY-MM-DD and time as HH:MM in 24-hour format when specified. "
+             "Omit unknown fields. The user will review the form before saving. "
              "Only use stock/log for urea or generic stock. For other items explain the limitation directly. "
              "For fertilizer dose or agronomy questions use advice. For log, supply kg_today only for an "
              "explicit whole kg amount applied today. If asked for today's kg, accept a bare quantity. "
@@ -78,7 +103,11 @@ async def intent(query: Query):
              "For negation choose cancel. Never guess fields.")
     deciding = query.pending or query.awaiting_quantity
     choice = {"type": "function", "function": {"name": "route"}} if deciding else "auto"
-    messages = [{"role": "system", "content": rules + f" Pending={query.pending}. Asked for today's kg={query.awaiting_quantity}. Language={query.language}."}]
+    current = today()
+    upcoming = [current + timedelta(days=offset) for offset in range(1, 8)]
+    calendar = ", ".join(day.strftime("%A %Y-%m-%d") for day in upcoming)
+    messages = [{"role": "system", "content": rules + f" Today in India is {current}. Upcoming days: {calendar}. "
+                 f"Pending={query.pending}. Asked for today's kg={query.awaiting_quantity}. Language={query.language}."}]
     messages.extend(turn.model_dump() for turn in query.history)
     messages.append({"role": "user", "content": query.text})
     data = await call("v2/chat/completions", json={"model": "sarvam-105b-conversations", "tools": [tool],
@@ -90,7 +119,10 @@ async def intent(query: Query):
         function = message["tool_calls"][0]["function"]
         if function["name"] != "route":
             raise ValueError()
-        return Action.model_validate(json.loads(function["arguments"]))
+        action = Action.model_validate(json.loads(function["arguments"]))
+        if action.intent in ("add_task", "add_expense"):
+            action.date = explicit_day(query.text, current) or action.date
+        return action
     except (KeyError, IndexError, ValueError, TypeError, ValidationError):
         raise HTTPException(502, "Could not interpret the request.") from None
 

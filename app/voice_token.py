@@ -15,6 +15,7 @@ class VoiceRequest(BaseModel):
     crop: str = Field(pattern=r"^[a-z][a-z0-9-]{0,49}$")
     season: str = Field(pattern=r"^[a-z0-9-]{1,40}$")
     next_task: str = Field(default="", max_length=300)
+    extra_spend: float = Field(default=0, ge=0)
 
 
 @router.post("/api/voice/token")
@@ -30,7 +31,8 @@ def voice_token(body: VoiceRequest, request: Request, response: Response):
     if not all((url, key, secret, os.getenv("SARVAM_API_KEY"))):
         raise HTTPException(503, "Voice mode needs LiveKit and Sarvam credentials on the server.")
     room = "farm-" + uuid4().hex
-    metadata = json.dumps({"scope": [str(body.farm), body.crop, body.season], "next_task": body.next_task})
+    metadata = json.dumps({"scope": [str(body.farm), body.crop, body.season], "next_task": body.next_task,
+                           "extra_spend": body.extra_spend})
     dispatch = api.RoomAgentDispatch(agent_name=AGENT_NAME, metadata=metadata)
     grant = api.VideoGrants(room_join=True, room=room, can_publish=True,
                             can_publish_sources=["microphone"], can_subscribe=True, can_publish_data=False)
