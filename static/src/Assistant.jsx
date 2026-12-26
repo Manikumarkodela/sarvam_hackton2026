@@ -383,7 +383,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
             ask(event.currentTarget.elements.query.value)
           }}>
             <input disabled={busy || listening} name="query" required maxLength={1500} aria-label={question} placeholder={question} />
-            <Button disabled={busy || listening}>{t('Ask', 'అడగండి')}</Button>
+            <Button className="shrink-0 whitespace-nowrap" disabled={busy || listening}>{t('Ask', 'అడగండి')}</Button>
           </form>
           <details className="mt-3">
             <summary className="cursor-pointer">{t('Example questions', 'ఉదాహరణ ప్రశ్నలు')}</summary>

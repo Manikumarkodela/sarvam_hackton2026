@@ -112,12 +112,13 @@ async def stream_speech(socket: WebSocket, language: Language, manual: bool = Fa
                             silence_duration_ms=650, min_speech_duration_ms=150))
     error = "failed"
     try:
+        key = api_key()
         from websockets.asyncio.client import connect
         seconds = recording_seconds(manual)
         await socket.send_json({"limitSeconds": seconds})
         async with connect(
             "wss://api.sarvam.ai/speech-to-text-realtime/ws?" + params,
-            additional_headers={"api-subscription-key": api_key()}, close_timeout=1,
+            additional_headers={"api-subscription-key": key}, close_timeout=1,
         ) as upstream:
             if manual:
                 await upstream.send(json.dumps({"event": "speech_start"}))
