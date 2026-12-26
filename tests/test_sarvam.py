@@ -1,10 +1,68 @@
 import asyncio
+import json
 from unittest.mock import AsyncMock
 
 import httpx
+from fastapi.testclient import TestClient
 
 from app import sarvam
 from app.main import app
+
+
+def test_long_stream(monkeypatch):
+    sent = []
+
+    class Stream:
+        async def __aenter__(self):
+            self.ended = asyncio.Event()
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        async def send(self, data):
+            sent.append(data)
+            if isinstance(data, str) and json.loads(data)["event"] == "end":
+                self.ended.set()
+
+        async def __aiter__(self):
+            yield '{"event":"transcript.partial","text":"how"}'
+            await self.ended.wait()
+            yield '{"event":"transcript.final","text":"how much"}'
+            yield '{"event":"session.end"}'
+
+    monkeypatch.setenv("SARVAM_API_KEY", "test")
+    monkeypatch.setattr("websockets.asyncio.client.connect", lambda *args, **kwargs: Stream())
+    with TestClient(app).websocket_connect("/api/assistant/stream?language=en-IN&manual=true",
+                                           headers={"origin": "http://testserver"}) as socket:
+        assert socket.receive_json() == {"text": "how", "final": False}
+        for _ in range(450):
+            socket.send_bytes(bytes(3200))
+        socket.send_text("stop")
+        assert socket.receive_json() == {"text": "how much", "final": True}
+        assert socket.receive_json() == {"done": True}
+    assert sum(len(frame) for frame in sent if isinstance(frame, bytes)) == 45 * 32000
+    assert [json.loads(frame)["event"] for frame in sent if isinstance(frame, str)] == [
+        "speech_start", "speech_end", "end"
+    ]
+
+
+def test_stream_rate_limit(monkeypatch):
+    class Stream:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        async def __aiter__(self):
+            yield '{"event":"error","status_code":429}'
+
+    monkeypatch.setenv("SARVAM_API_KEY", "test")
+    monkeypatch.setattr("websockets.asyncio.client.connect", lambda *args, **kwargs: Stream())
+    with TestClient(app).websocket_connect("/api/assistant/stream?language=te-IN",
+                                           headers={"origin": "http://testserver"}) as socket:
+        assert socket.receive_json() == {"error": "rate"}
 
 
 def test_assistant_routes(monkeypatch):

@@ -16,7 +16,7 @@ async function remote(endpoint, body, signal, type = 'application/json') {
     method: 'POST', headers: { 'Content-Type': type }, signal,
     body: type === 'application/json' ? JSON.stringify(body) : body,
   })
-  if (!response.ok) throw new Error('Sarvam unavailable')
+  if (!response.ok) throw new Error(response.status === 429 ? 'rate' : 'Sarvam unavailable')
   return response.json()
 }
 
@@ -28,7 +28,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
   const [proposal, setProposal] = useState(null)
   const [busy, setBusy] = useState(false)
   const mic = useRef(null)
-  const timer = useRef(null)
+  const [manual, setManual] = useState(false)
   const request = useRef(null)
   const t = (en, te) => lang ? te : en
   const playback = useRef(null)
@@ -40,7 +40,6 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
 
   useEffect(() => () => {
     mic.current?.abort()
-    clearTimeout(timer.current)
     request.current?.abort()
     generation.current++
     playback.current?.pause()
@@ -77,7 +76,6 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
     request.current?.abort()
     setBusy(false)
     mic.current?.abort()
-    clearTimeout(timer.current)
     setListening(false)
     generation.current++
     playback.current?.pause()
@@ -183,91 +181,86 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
     setOpen(true)
     setBusy(true)
     setWarning('')
-    let stream, socket, context
+    let stream, socket, context, node
+    let finished = false
+    let completed = ''
     const release = () => {
-      socket?.close()
-      context?.close()
       stream?.getTracks().forEach(track => track.stop())
-      clearTimeout(timer.current)
+      context?.close()
+      context = null
+    }
+    const abort = () => {
+      finished = true
+      release()
+      socket?.close()
+    }
+    const fail = code => {
+      if (finished || version !== generation.current) return
+      abort()
+      setListening(false)
+      setBusy(false)
+      const errors = {
+        rate: t('Sarvam rate limit reached. Try again later.', '?????? ??????? ???????. ?????? ?????????????.'),
+        format: t('Unsupported audio format. Try another browser.', '????? ???????? ??????????. ??? ??????? ??????.'),
+        key: t('Check the server SARVAM_API_KEY.', '?????? SARVAM_API_KEY ????? ??????.'),
+        timeout: t('Speech service timed out. Try again.', '???? ?????????. ????? ?????????????.'),
+        empty: t('No speech detected. Try again.', '????? ????????????. ????? ?????????????.'),
+      }
+      setReply(errors[code] || t('Speech connection failed. Retry or type below.', '????? ?????????? ???? ???? ??????.'))
     }
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      if (version !== generation.current) {
-        stream.getTracks().forEach(track => track.stop())
-        return
-      }
-      const mimeType = ['audio/webm', 'audio/mp4', 'audio/ogg'].find(type => MediaRecorder.isTypeSupported(type))
-      if (!mimeType) throw new Error()
-      const recorder = new MediaRecorder(stream, { mimeType })
-      const chunks = []
-      let finished = false
-      const stop = () => {
-        if (finished) return
-        finished = true
-        release()
-        recorder.stop()
-      }
-      mic.current = { stop, abort() { finished = true; recorder.onstop = null; release(); recorder.stop() } }
-      recorder.ondataavailable = event => chunks.push(event.data)
-      recorder.onstop = async () => {
-        if (version !== generation.current) return
+      if (version !== generation.current) return abort()
+      mic.current = { abort, stop() {
         setListening(false)
         setBusy(true)
-        const controller = new AbortController()
-        request.current = controller
-        try {
-          const result = await remote('transcribe?language=' + language, new Blob(chunks), controller.signal, mimeType)
-          if (!result.text?.trim()) throw new Error()
-          await ask(result.text)
-        } catch {
-          if (!controller.signal.aborted) setReply(t('Could not transcribe. Retry or type below.', 'మళ్లీ మాట్లాడండి లేదా టైప్ చేయండి.'))
-        } finally {
-          if (request.current === controller) setBusy(false)
+        node.port.postMessage('stop')
+      } }
+      context = new AudioContext({ sampleRate: 16000 })
+      if (context.sampleRate !== 16000 || !context.audioWorklet) return fail('format')
+      const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
+      socket = new WebSocket(protocol + '//' + location.host + '/api/assistant/stream?language=' + language + '&manual=' + manual)
+      socket.onclose = () => fail('failed')
+      socket.onmessage = event => {
+        if (finished) return
+        const result = JSON.parse(event.data)
+        if (result.error) return fail(result.error)
+        if (result.text) {
+          const transcript = (completed + ' ' + result.text).trim()
+          setText(transcript)
+          if (result.final) completed = transcript
+        }
+        if (result.done || (result.final && !manual)) {
+          if (!completed) return fail('empty')
+          abort()
+          setListening(false)
+          ask(completed)
         }
       }
-      recorder.start()
+      await context.audioWorklet.addModule('/pcm.js')
+      if (finished) return
+      node = new AudioWorkletNode(context, 'microphone')
+      const buffered = []
+      socket.onopen = () => {
+        for (const frame of buffered) socket.send(frame)
+        buffered.length = 0
+      }
+      node.port.onmessage = event => {
+        if (finished) return
+        if (socket.readyState === WebSocket.CONNECTING) buffered.push(event.data)
+        if (socket.readyState === WebSocket.OPEN) socket.send(event.data)
+        if (event.data === 'stop') release()
+      }
+      context.createMediaStreamSource(stream).connect(node).connect(context.destination)
+      await context.resume()
+      if (finished) return
       setText('')
       setListening(true)
-      timer.current = setTimeout(stop, 25000)
-      try {
-        context = new AudioContext({ sampleRate: 16000 })
-        if (context.sampleRate !== 16000) return
-        const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
-        socket = new WebSocket(protocol + '//' + location.host + '/api/assistant/stream?language=' + language)
-        socket.onmessage = event => {
-          if (finished) return
-          const result = JSON.parse(event.data)
-          if (!result.text?.trim()) return
-          setText(result.text)
-          if (result.final) {
-            mic.current.abort()
-            mic.current = null
-            setListening(false)
-            ask(result.text)
-          }
-        }
-        await context.audioWorklet.addModule('/pcm.js')
-        if (finished) return
-        const node = new AudioWorkletNode(context, 'microphone')
-        const buffered = []
-        socket.onopen = () => {
-          for (const frame of buffered) socket.send(frame)
-          buffered.length = 0
-        }
-        node.port.onmessage = event => {
-          if (socket.readyState === WebSocket.CONNECTING) buffered.push(event.data)
-          if (socket.readyState === WebSocket.OPEN) socket.send(event.data)
-        }
-        context.createMediaStreamSource(stream).connect(node).connect(context.destination)
-        await context.resume()
-      } catch {
-        socket?.close()
-      }
     } catch {
-      stream?.getTracks().forEach(track => track.stop())
-      if (version === generation.current) setReply(t('Check microphone access or type below.', 'మైక్ అనుమతి చూడండి లేదా టైప్ చేయండి.'))
+      fail(stream ? 'format' : 'failed')
+      if (!stream && version === generation.current) setReply(t('Check microphone access or type below.', '???? ?????? ?????? ???? ???? ??????.'))
     } finally {
-      if (version === generation.current) setBusy(false)
+      if (!finished && version === generation.current) setBusy(false)
     }
   }
 
@@ -322,6 +315,10 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
             {prompts.map(prompt => <Button disabled={busy || listening} key={prompt[0]} variant="outline" onClick={() => ask(prompt[lang])}>{prompt[lang]}</Button>)}
           </div>
         </>}
+        <label className="mt-4 flex items-center gap-2">
+          <input type="checkbox" checked={manual} disabled={busy || listening} onChange={event => setManual(event.target.checked)} />
+          {t('Long recording ? tap Stop when finished', '????? ??????????? ? ?????????? ?????')}
+        </label>
         <div className="mt-5 flex items-center gap-2">
           <Button disabled={busy} onClick={listen}>{listening ? <Square size={18} /> : <Mic size={18} />}{listening ? t('Stop', 'ఆపండి') : label}</Button>
           {reply && <Button variant="ghost" aria-label={t('Repeat', 'మళ్లీ వినండి')} onClick={() => speak(reply)}><Volume2 /></Button>}

@@ -34,7 +34,9 @@ async def call(path, **kwargs):
                                        headers={"api-subscription-key": api_key()}, **kwargs)
             result.raise_for_status()
             return result.json()
-        except (httpx.HTTPError, ValueError):
+        except (httpx.HTTPError, ValueError) as exc:
+            if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 429:
+                raise HTTPException(429, "Sarvam rate limit reached. Retry later.") from None
             raise HTTPException(502, "Sarvam request failed. Check service access and retry.") from None
 
 
@@ -79,49 +81,88 @@ async def intent(query: Query):
 
 
 @router.websocket("/stream")
-async def stream_speech(socket: WebSocket, language: Language):
+async def stream_speech(socket: WebSocket, language: Language, manual: bool = False):
     if socket.headers.get("origin", "").split("://")[-1] != socket.headers.get("host"):
         await socket.close(code=1008)
         return
     await socket.accept()
     params = urlencode(dict(language_code=language, model="saaras:v4", encoding="linear16",
-                            sample_rate=16000, silence_duration_ms=650, min_speech_duration_ms=150))
+                            sample_rate=16000, endpointing="manual" if manual else "vad",
+                            silence_duration_ms=650, min_speech_duration_ms=150))
+    error = "failed"
     try:
         from websockets.asyncio.client import connect
-        async with asyncio.timeout(35), connect(
+        async with connect(
             "wss://api.sarvam.ai/speech-to-text-realtime/ws?" + params,
             additional_headers={"api-subscription-key": api_key()}, close_timeout=1,
         ) as upstream:
+            if manual:
+                await upstream.send(json.dumps({"event": "speech_start"}))
+
             async def upload():
-                remaining = 800000
-                async for frame in socket.iter_bytes():
-                    remaining -= len(frame)
-                    if remaining < 0:
-                        raise ValueError()
-                    await upstream.send(frame)
+                while True:
+                    frame = await socket.receive()
+                    if frame["type"] == "websocket.disconnect":
+                        return
+                    if frame.get("text") == "stop":
+                        if manual:
+                            await upstream.send(json.dumps({"event": "speech_end"}))
+                        await upstream.send(json.dumps({"event": "end"}))
+                        return "stopped"
+                    audio = frame.get("bytes")
+                    if not audio or len(audio) % 2 or len(audio) > 16000:
+                        return "format"
+                    await upstream.send(audio)
 
             async def download():
                 async for raw in upstream:
                     message = json.loads(raw)
                     event = message["event"]
                     if event == "error":
-                        break
+                        code = message.get("code")
+                        if str(message.get("status_code")) == "429" or code == "rate_limit":
+                            return "rate"
+                        return {"invalid_request": "format", "invalid_subscription_key": "key",
+                                "chunk_too_large": "format", "inactivity_timeout": "timeout"}.get(code, "failed")
                     if event in ("transcript.partial", "transcript.final"):
                         final = event == "transcript.final"
                         await socket.send_json({"text": message["text"], "final": final})
-                        if final:
-                            break
-            tasks = [asyncio.create_task(upload()), asyncio.create_task(download())]
+                        if final and not manual:
+                            return
+                    if event == "session.end":
+                        await socket.send_json({"done": True})
+                        return
+                return "failed"
+
+            sender = asyncio.create_task(upload())
+            receiver = asyncio.create_task(download())
+            tasks = [sender, receiver]
             try:
-                await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+                done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+                if receiver in done:
+                    error = receiver.result()
+                elif sender.result() == "stopped":
+                    error = await asyncio.wait_for(receiver, 20)
+                else:
+                    error = sender.result()
             finally:
                 for task in tasks:
                     task.cancel()
                 await asyncio.gather(*tasks, return_exceptions=True)
-    except Exception:
-        pass
+    except HTTPException:
+        error = "key"
+    except TimeoutError:
+        error = "timeout"
+    except Exception as exc:
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        error = {429: "rate", 401: "key", 403: "key"}.get(status, "failed")
     finally:
-        await socket.close()
+        try:
+            if error:
+                await socket.send_json({"error": error})
+            await socket.close()
+        except (RuntimeError, OSError):
+            pass
 
 
 @router.post("/transcribe")
