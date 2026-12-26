@@ -80,6 +80,12 @@ async def intent(query: Query):
         raise HTTPException(502, "Could not interpret the request.") from None
 
 
+def recording_seconds(manual: bool) -> int:
+    if not manual:
+        return 25
+    return max(1, int(os.getenv("LONG_RECORDING_SECONDS", "600")))
+
+
 @router.websocket("/stream")
 async def stream_speech(socket: WebSocket, language: Language, manual: bool = False):
     if socket.headers.get("origin", "").split("://")[-1] != socket.headers.get("host"):
@@ -92,6 +98,8 @@ async def stream_speech(socket: WebSocket, language: Language, manual: bool = Fa
     error = "failed"
     try:
         from websockets.asyncio.client import connect
+        seconds = recording_seconds(manual)
+        await socket.send_json({"limitSeconds": seconds})
         async with connect(
             "wss://api.sarvam.ai/speech-to-text-realtime/ws?" + params,
             additional_headers={"api-subscription-key": api_key()}, close_timeout=1,
@@ -100,19 +108,24 @@ async def stream_speech(socket: WebSocket, language: Language, manual: bool = Fa
                 await upstream.send(json.dumps({"event": "speech_start"}))
 
             async def upload():
+                remaining = seconds * 32000
                 while True:
                     frame = await socket.receive()
                     if frame["type"] == "websocket.disconnect":
                         return
                     if frame.get("text") == "stop":
-                        if manual:
-                            await upstream.send(json.dumps({"event": "speech_end"}))
-                        await upstream.send(json.dumps({"event": "end"}))
-                        return "stopped"
+                        break
                     audio = frame.get("bytes")
                     if not audio or len(audio) % 2 or len(audio) > 16000:
                         return "format"
-                    await upstream.send(audio)
+                    await upstream.send(audio[:remaining])
+                    remaining -= len(audio)
+                    if remaining <= 0:
+                        break
+                if manual:
+                    await upstream.send(json.dumps({"event": "speech_end"}))
+                await upstream.send(json.dumps({"event": "end"}))
+                return "stopped"
 
             async def download():
                 async for raw in upstream:
@@ -138,11 +151,15 @@ async def stream_speech(socket: WebSocket, language: Language, manual: bool = Fa
             receiver = asyncio.create_task(download())
             tasks = [sender, receiver]
             try:
-                done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+                deadline = asyncio.get_running_loop().time() + seconds + 10
+                done, _ = await asyncio.wait(tasks, timeout=seconds + 10, return_when=asyncio.FIRST_COMPLETED)
+                if not done:
+                    raise TimeoutError()
                 if receiver in done:
                     error = receiver.result()
                 elif sender.result() == "stopped":
-                    error = await asyncio.wait_for(receiver, 20)
+                    grace = deadline - asyncio.get_running_loop().time()
+                    error = await asyncio.wait_for(receiver, min(20, grace))
                 else:
                     error = sender.result()
             finally:

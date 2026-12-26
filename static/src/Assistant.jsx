@@ -181,10 +181,12 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
     setOpen(true)
     setBusy(true)
     setWarning('')
-    let stream, socket, context, node
+    let stream, socket, context, node, timer, limitSeconds
+    let stopping = false
     let finished = false
     let completed = ''
     const release = () => {
+      clearTimeout(timer)
       stream?.getTracks().forEach(track => track.stop())
       context?.close()
       context = null
@@ -200,18 +202,21 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
       setListening(false)
       setBusy(false)
       const errors = {
-        rate: t('Sarvam rate limit reached. Try again later.', '?????? ??????? ???????. ?????? ?????????????.'),
-        format: t('Unsupported audio format. Try another browser.', '????? ???????? ??????????. ??? ??????? ??????.'),
-        key: t('Check the server SARVAM_API_KEY.', '?????? SARVAM_API_KEY ????? ??????.'),
-        timeout: t('Speech service timed out. Try again.', '???? ?????????. ????? ?????????????.'),
-        empty: t('No speech detected. Try again.', '????? ????????????. ????? ?????????????.'),
+        rate: t('Sarvam rate limit reached. Try again later.', 'సర్వమ్ పరిమితి చేరింది. తర్వాత ప్రయత్నించండి.'),
+        format: t('Unsupported audio format. Try another browser.', 'ఆడియో ఫార్మాట్ సరిపోలలేదు. మరో బ్రౌజర్ వాడండి.'),
+        key: t('Check the server SARVAM_API_KEY.', 'సర్వర్ SARVAM_API_KEY తనిఖీ చేయండి.'),
+        timeout: t('Speech service timed out. Try again.', 'సమయం ముగిసింది. మళ్లీ ప్రయత్నించండి.'),
+        empty: t('No speech detected. Try again.', 'మాటలు వినిపించలేదు. మళ్లీ ప్రయత్నించండి.'),
       }
-      setReply(errors[code] || t('Speech connection failed. Retry or type below.', '????? ?????????? ???? ???? ??????.'))
+      setReply(errors[code] || t('Speech connection lost. Retry or type below.', 'కనెక్షన్ పోయింది. మళ్లీ మాట్లాడండి లేదా టైప్ చేయండి.'))
     }
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       if (version !== generation.current) return abort()
+      setText('')
       mic.current = { abort, stop() {
+        if (stopping || finished) return
+        stopping = true
         setListening(false)
         setBusy(true)
         node.port.postMessage('stop')
@@ -224,6 +229,11 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
       socket.onmessage = event => {
         if (finished) return
         const result = JSON.parse(event.data)
+        if (result.limitSeconds) {
+          limitSeconds = result.limitSeconds
+          if (node) timer = setTimeout(mic.current.stop, limitSeconds * 1000)
+          return
+        }
         if (result.error) return fail(result.error)
         if (result.text) {
           const transcript = (completed + ' ' + result.text).trim()
@@ -240,6 +250,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
       await context.audioWorklet.addModule('/pcm.js')
       if (finished) return
       node = new AudioWorkletNode(context, 'microphone')
+      if (limitSeconds) timer = setTimeout(mic.current.stop, limitSeconds * 1000)
       const buffered = []
       socket.onopen = () => {
         for (const frame of buffered) socket.send(frame)
@@ -253,14 +264,13 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
       }
       context.createMediaStreamSource(stream).connect(node).connect(context.destination)
       await context.resume()
-      if (finished) return
-      setText('')
+      if (finished || stopping) return
       setListening(true)
     } catch {
       fail(stream ? 'format' : 'failed')
-      if (!stream && version === generation.current) setReply(t('Check microphone access or type below.', '???? ?????? ?????? ???? ???? ??????.'))
+      if (!stream && version === generation.current) setReply(t('Check microphone access or type below.', 'మైక్ అనుమతి చూడండి లేదా టైప్ చేయండి.'))
     } finally {
-      if (!finished && version === generation.current) setBusy(false)
+      if (!finished && !stopping && version === generation.current) setBusy(false)
     }
   }
 
@@ -317,7 +327,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
         </>}
         <label className="mt-4 flex items-center gap-2">
           <input type="checkbox" checked={manual} disabled={busy || listening} onChange={event => setManual(event.target.checked)} />
-          {t('Long recording ? tap Stop when finished', '????? ??????????? ? ?????????? ?????')}
+          {t('Long recording · tap Stop when finished', 'దీర్ఘ రికార్డింగ్ · పూర్తయ్యాక ఆపండి')}
         </label>
         <div className="mt-5 flex items-center gap-2">
           <Button disabled={busy} onClick={listen}>{listening ? <Square size={18} /> : <Mic size={18} />}{listening ? t('Stop', 'ఆపండి') : label}</Button>
