@@ -1,0 +1,56 @@
+from datetime import date
+from uuid import uuid4
+
+from fastapi import HTTPException
+
+from .db import today
+
+
+def snapshot(db, scope):
+    inventory = [dict(row) for row in db.execute(
+        "SELECT item,quantity,unit,price FROM inventory WHERE scope=? ORDER BY item", (scope,))]
+    history = [dict(row) for row in db.execute("""
+        SELECT a.id,date,type,item,quantity,unit,amount AS cost
+        FROM activities a JOIN expenses e ON a.id=e.activity WHERE scope=?
+        ORDER BY date DESC,a.id DESC""", (scope,))]
+    return {"inventory": inventory, "history": history, "expenses": sum(row["cost"] for row in history)}
+
+
+def available(db, scope, item, quantity):
+    row = db.execute("SELECT * FROM inventory WHERE scope=? AND item=?", (scope,item)).fetchone()
+    if not row or quantity > row["quantity"]:
+        raise HTTPException(409, {"reason": "stock", "available": row["quantity"] if row else 0})
+    return row
+
+
+def preview(db, scope, item, quantity, entry_date):
+    row = available(db, scope, item, quantity)
+    when = today() if entry_date == "today" else date.fromisoformat(entry_date)
+    token = uuid4().hex
+    db.execute("INSERT INTO proposals VALUES(?,?,?,?,?,?,'pending')",
+               (token, scope, when.isoformat(), item, quantity, row["price"]))
+    return {"id": token, "date": when, "item": item, "unit": row["unit"], "quantity": quantity,
+            "price": row["price"], "cost": quantity * row["price"], "remaining": row["quantity"] - quantity}
+
+
+def decide(db, scope, token, decision):
+    p = db.execute("SELECT * FROM proposals WHERE scope=? AND id=?", (scope,token)).fetchone()
+    if not p:
+        raise HTTPException(404, "Unknown proposal")
+    if p["status"] == decision:
+        return snapshot(db, scope)
+    if p["status"] != "pending":
+        raise HTTPException(409, {"reason": p["status"]})
+    if decision == "confirmed":
+        row = available(db, scope, p["item"], p["quantity"])
+        if row["price"] != p["price"]:
+            raise HTTPException(409, {"reason": "price_changed"})
+        db.execute("UPDATE inventory SET quantity=quantity-? WHERE scope=? AND item=?",
+                   (p["quantity"], scope, p["item"]))
+        activity = db.execute("""
+            INSERT INTO activities(scope,date,type,item,quantity,unit,proposal)
+            VALUES(?,?,'fertilizer',?,?,?,?)""",
+            (scope,p["date"],p["item"],p["quantity"],row["unit"],token))
+        db.execute("INSERT INTO expenses VALUES(?,?)", (activity.lastrowid,p["quantity"] * row["price"]))
+    db.execute("UPDATE proposals SET status=? WHERE id=?", (decision,token))
+    return snapshot(db, scope)

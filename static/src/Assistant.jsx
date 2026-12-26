@@ -20,7 +20,7 @@ async function remote(endpoint, body, signal, type = 'application/json') {
   return response.json()
 }
 
-export function Assistant({ lang, farm, total, save, open, setOpen }) {
+export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
   const [listening, setListening] = useState(false)
   const [text, setText] = useState('')
   const [reply, setReply] = useState('')
@@ -64,7 +64,16 @@ export function Assistant({ lang, farm, total, save, open, setOpen }) {
     speak(message)
   }
 
-  function close() {
+  async function close() {
+    if (proposal) {
+      try {
+        const r = await fetch(url + '/proposals/' + proposal.id + '/cancel', { method: 'POST' })
+        if (!r.ok) throw new Error()
+      } catch {
+        setReply(t('Could not cancel. Please retry.', 'రద్దు కాలేదు. మళ్లీ ప్రయత్నించండి.'))
+        return
+      }
+    }
     request.current?.abort()
     setBusy(false)
     mic.current?.abort()
@@ -85,18 +94,19 @@ export function Assistant({ lang, farm, total, save, open, setOpen }) {
     request.current = controller
     setBusy(true)
     try {
-      const response = await fetch('/api/preview', {
+      const response = await fetch(url + '/preview', {
         method: 'POST',
         signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ quantity: Number(value), stock: farm.stock, price: 28 }),
+        body: JSON.stringify({ item: 'urea', quantity: Number(value), entry_date: 'today' }),
       })
       if (response.status === 409) {
-        answer(t(`Only ${farm.stock} kg available. Enter less.`, `${farm.stock} కిలోలే ఉన్నాయి. తక్కువ పరిమాణం చెప్పండి.`))
+        const { detail } = await response.json()
+        answer(t(`Only ${detail.available} kg available. Enter less.`, `${detail.available} కిలోలే ఉన్నాయి. తక్కువ పరిమాణం చెప్పండి.`))
       } else if (response.ok) {
         const data = await response.json()
         setProposal({ ...data, quantity: value })
-        answer(t(`Use ${value} kg of urea today for ${money(data.cost)}?`, `ఈ రోజు ${value} కిలోల యూరియా, ఖర్చు ${data.cost} రూపాయలు. నమోదు చేయనా?`))
+        answer(t(`Use ${value} kg of urea on ${data.date} at ${money(data.price)}/kg for ${money(data.cost)}?`, `${data.date} · ${value} కిలోల యూరియా, కిలోకు ${data.price} రూపాయలు. ఖర్చు ${data.cost} రూపాయలు. నమోదు చేయనా?`))
       } else throw new Error()
     } catch {
       if (controller.signal.aborted) return
@@ -106,11 +116,28 @@ export function Assistant({ lang, farm, total, save, open, setOpen }) {
     }
   }
 
-  function confirm() {
-    save(proposal)
-    setProposal(null)
-    setQuantity('')
-    answer(t('Saved to sample farm.', 'నమూనా పొలంలో నమోదు చేశాను.'))
+  async function confirm() {
+    setBusy(true)
+    try {
+      const r = await fetch(url + '/proposals/' + proposal.id + '/confirm', { method: 'POST' })
+      if (r.status === 409) {
+        const { detail } = await r.json()
+        setProposal(null)
+        answer(detail.reason === 'stock'
+          ? t(`Only ${detail.available} kg available. Review again.`, `${detail.available} కిలోలే ఉన్నాయి. మళ్లీ చూడండి.`)
+          : t('The proposal changed. Review again.', 'వివరాలు మారాయి. మళ్లీ చూడండి.'))
+        return
+      }
+      if (!r.ok) throw new Error()
+      save(await r.json())
+      setProposal(null)
+      setQuantity('')
+      answer(t('Saved to sample farm.', 'నమూనా పొలంలో నమోదు చేశాను.'))
+    } catch {
+      setReply(t('Could not verify the save. Retry Confirm.', 'నమోదు తనిఖీ కాలేదు. మళ్లీ నిర్ధారించండి.'))
+    } finally {
+      setBusy(false)
+    }
   }
 
   async function ask(input) {
@@ -124,8 +151,8 @@ export function Assistant({ lang, farm, total, save, open, setOpen }) {
     try {
       const action = await remote('intent', { text: input, language, pending: !!proposal, awaiting_quantity: !!quantity }, controller.signal)
       if (proposal) {
-        if (action.intent === 'confirm') confirm()
-        else if (action.intent === 'cancel') close()
+        if (action.intent === 'confirm') await confirm()
+        else if (action.intent === 'cancel') await close()
         else answer(t('Say yes or no.', 'అవును లేదా వద్దు అని చెప్పండి.'))
       } else if (action.intent === 'log') {
         setQuantity(String(action.kg_today || 0))
@@ -232,10 +259,10 @@ export function Assistant({ lang, farm, total, save, open, setOpen }) {
           <p>{t('Stock after use', 'మిగిలే నిల్వ')} · {proposal.remaining} kg</p>
           <div className="my-4 flex gap-2">
             <Button disabled={busy || listening} onClick={confirm}>{t('Confirm', 'నమోదు చేయి')}</Button>
-            <Button variant="outline" onClick={close}>{t('Cancel', 'వద్దు')}</Button>
+            <Button disabled={busy} variant="outline" onClick={close}>{t('Cancel', 'వద్దు')}</Button>
           </div>
         </> : quantity ? <form onSubmit={event => { event.preventDefault(); preview(quantity) }}>
-          <label>{t('Urea today (kg) · ₹28/kg', 'ఈ రోజు యూరియా (కిలోలు) · ₹28/కిలో')}
+          <label>{t('Urea today (kg)', 'ఈ రోజు యూరియా (కిలోలు)')}{farm.price != null && ' · ' + money(farm.price) + '/kg'}
             <input type="number" min="1" step="1" required disabled={busy || listening} value={quantity === '0' ? '' : quantity} onChange={e => setQuantity(e.target.value || '0')} />
           </label>
           <Button disabled={busy || listening}>{t('Review', 'చూడండి')}</Button>

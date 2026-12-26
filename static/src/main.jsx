@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { ledgerUrl, viewOf } from './ledger'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowRight, BookOpen, CalendarDays, Check, ChevronDown, CircleHelp, Clock3, Mic,
@@ -25,13 +26,24 @@ function App() {
   const [dialog, setDialog] = useState('')
   const [filter, setFilter] = useState(false)
   const [voice, setVoice] = useState(false)
-  const farm = farms[crop] || sample
+  const url = ledgerUrl(crops[crop][0])
+  const [loaded, setLoaded] = useState(null)
+  const [attempt, retry] = useState(0)
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch(url, { signal: controller.signal, cache: 'no-store' })
+      .then(r => { if (!r.ok) throw new Error(); return r.json() })
+      .then(data => setLoaded({ url, data: viewOf(data) }))
+      .catch(() => { if (!controller.signal.aborted) setLoaded({ url, error: true }) })
+    return () => controller.abort()
+  }, [url, attempt])
+  const farm = { ...sample, ...farms[crop], ...loaded?.data }
   const t = (en, te) => lang ? te : en
   const home = page === 'home'
-  const total = farm.records.reduce((sum, entry) => sum + entry.cost, 0)
+  const total = farm.total
   const pending = farm.tasks.filter(task => !task.done)
-  const records = filter ? farm.records.filter(entry => entry.type === 'fertilizer') : farm.records
-  const update = change => setFarms({ ...farms, [crop]: { ...farm, ...change } })
+  const records = filter ? farm.records?.filter(entry => entry.type === 'fertilizer') : farm.records
+  const update = change => setFarms({ ...farms, [crop]: { ...farms[crop], ...change } })
   const close = () => setDialog('')
   function navigate(id, fertilizer = false) {
     setFilter(fertilizer)
@@ -40,14 +52,9 @@ function App() {
     window.scrollTo(0, 0)
   }
 
-  function log(entry) {
-    const record = {
-      type: 'fertilizer', title: ['Urea applied', 'యూరియా వేశారు'],
-      detail: [entry.quantity + ' kg', entry.quantity + ' కిలోలు'],
-      cost: entry.cost, day: 0,
-    }
-    update({ stock: entry.remaining, records: [record, ...farm.records] })
-  }
+  if (loaded?.url !== url || loaded.error) return <main className="wrap content">
+    {loaded?.error ? <Button onClick={() => retry(attempt + 1)}>{t('Reload farm records', 'మళ్లీ ప్రయత్నించండి')}</Button> : '…'}
+  </main>
 
   function summary(Icon, label, value, destination, color, fertilizer = false) {
     return <button className="summary" onClick={() => navigate(destination, fertilizer)}>
@@ -86,7 +93,7 @@ function App() {
       </div>
     </header>
     <main>
-      {home && <Assistant {...{ lang, farm, total }} save={log} open={voice} setOpen={setVoice} />}
+      {home && <Assistant {...{ lang, farm, total, url }} save={data => setLoaded({ url, data: viewOf(data) })} open={voice} setOpen={setVoice} />}
       <div className="wrap content">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-x-3">
@@ -118,7 +125,7 @@ function App() {
                 {entry.type === 'labor' ? <Users /> : <Sprout />}
               </span>
               <div className="grow"><strong>{entry.title[lang]}</strong>
-                <p>{dateLabel(-entry.day, lang)} · {entry.detail[lang]}</p>
+                <p>{entry.date} · {entry.detail[lang]}</p>
               </div>
               <strong>{money(entry.cost)}</strong>
             </div>)}
@@ -159,7 +166,7 @@ function App() {
     {dialog === 'help' && <Sheet title="KisanMitra AI" close={close}>
       <p>{t('Tap the microphone to ask about expenses, stock or tasks. Use the keyboard if your browser cannot hear you.',
         'ఖర్చులు, నిల్వ లేదా పనుల గురించి అడగడానికి మైక్ నొక్కండి. మైక్ పని చేయకపోతే టైప్ చేయండి.')}</p>
-      <p className="mt-4">{t('This sample farm resets when you reload the page.', 'పేజీని మళ్లీ తెరిస్తే నమూనా వివరాలు మొదటికి వస్తాయి.')}</p>
+      <p className="mt-4">{t('Confirmed fertilizer entries are saved for this farm.', 'నమోదు చేసిన ఎరువుల వివరాలు ఈ పొలానికి భద్రపరుస్తాం.')}</p>
     </Sheet>}
     {dialog === 'task' && <Sheet title={t('Add task', 'పని జోడించండి')} close={close}>
       <form onSubmit={event => {

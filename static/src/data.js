@@ -6,13 +6,6 @@ export const crops = [
 ]
 
 export const sample = {
-  stock: 40,
-  records: [
-    { type: 'fertilizer', title: ['Urea applied', 'యూరియా వేశారు'], detail: ['10 kg', '10 కిలోలు'], cost: 280, day: 0 },
-    { type: 'labor', title: ['Weeding', 'కలుపు తీశారు'], detail: ['6 workers', '6 మంది కూలీలు'], cost: 2400, day: 1 },
-    { type: 'fertilizer', title: ['DAP applied', 'డీఏపీ వేశారు'], detail: ['25 kg', '25 కిలోలు'], cost: 1250, day: 3 },
-    { type: 'labor', title: ['Field preparation', 'పొలం సిద్ధం చేశారు'], detail: ['4 workers', '4 మంది కూలీలు'], cost: 1600, day: 5 },
-  ],
   tasks: [
     { title: ['Water the field', 'పొలానికి నీళ్లు పెట్టాలి'], date: 0, time: '4:30 PM' },
     { title: ['Arrange workers for harvest', 'కోతకు కూలీలను ఏర్పాటు చేయాలి'], date: 1, time: '7:00 AM' },

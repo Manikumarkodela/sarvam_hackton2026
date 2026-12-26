@@ -1,9 +1,13 @@
 from pathlib import Path
+from datetime import date
+from typing import Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import APIRouter, FastAPI
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from .sarvam import router
+from .db import transaction
+from . import tools
 
 app = FastAPI(title="KisanMitra AI")
 app.include_router(router)
@@ -15,17 +19,34 @@ def health():
 
 
 class FertilizerPreview(BaseModel):
-    quantity: int = Field(gt=0, le=100000)
-    stock: int = Field(ge=0, le=100000)
-    price: int = Field(gt=0, le=100000)
+    model_config = {"extra": "forbid"}
+    quantity: int = Field(strict=True, gt=0, le=100000)
+    item: str = Field(min_length=1, max_length=80)
+    entry_date: date | Literal["today"]
 
 
-@app.post("/api/preview")
-def preview(entry: FertilizerPreview):
-    """Calculate the proposed change for the browser's sample farm."""
-    if entry.quantity > entry.stock:
-        raise HTTPException(409, "Insufficient stock")
-    return {"cost": entry.quantity * entry.price, "remaining": entry.stock - entry.quantity}
+ledger = APIRouter(prefix="/api/farms/{farm}/{crop}/{season}")
+
+
+@ledger.get("")
+def read_ledger(farm: str, crop: str, season: str):
+    with transaction(farm, crop, season) as (db, scope):
+        return tools.snapshot(db, scope)
+
+
+@ledger.post("/preview")
+def preview(farm: str, crop: str, season: str, entry: FertilizerPreview):
+    with transaction(farm, crop, season) as (db, scope):
+        return tools.preview(db, scope, entry.item.lower(), entry.quantity, str(entry.entry_date))
+
+
+@ledger.post("/proposals/{token}/{action}")
+def decide(farm: str, crop: str, season: str, token: str, action: Literal["confirm", "cancel"]):
+    with transaction(farm, crop, season) as (db, scope):
+        return tools.decide(db, scope, token, "confirmed" if action == "confirm" else "cancelled")
+
+
+app.include_router(ledger)
 
 
 dist = Path(__file__).resolve().parents[1] / "dist"

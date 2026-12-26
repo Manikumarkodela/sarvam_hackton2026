@@ -1,0 +1,115 @@
+import asyncio
+import sqlite3
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+import httpx
+import pytest
+
+from app.main import app
+
+
+BASE = "/api/farms/test-farm/chilli/rabi-2026"
+
+
+@pytest.fixture
+def api(tmp_path, monkeypatch):
+    monkeypatch.setenv("KISANMITRA_DB", str(tmp_path / "ledger.sqlite3"))
+
+    async def request(method, path=BASE, **kwargs):
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            return await client.request(method, path, **kwargs)
+    return request
+
+
+async def proposal(api, qty=5, **extra):
+    return await api("POST", BASE + "/preview",
+                     json={"item": "urea", "quantity": qty, "entry_date": "today", **extra})
+
+
+def decision(p, action):
+    return BASE + "/proposals/" + p.json()["id"] + "/" + action
+
+
+def test_save_survives_new_connection(api):
+    async def check():
+        initial = (await api("GET")).json()
+        assert initial["expenses"] == 5530
+        assert len(initial["history"]) == 4
+        p = await proposal(api)
+        assert p.json()["cost"] == 140 and p.json()["remaining"] == 35
+        assert p.json()["date"] == datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()
+        assert initial == (await api("GET")).json()
+        saved = await api("POST", decision(p, "confirm"))
+        data = (await api("GET")).json()
+        assert saved.json() == data
+        assert data["expenses"] == 5670 and data["inventory"][0]["quantity"] == 35
+        assert len(data["history"]) == 5 and data["history"][0]["cost"] == 140
+    asyncio.run(check())
+
+
+def test_cancel_then_confirm(api):
+    async def check():
+        before = (await api("GET")).json()
+        p = await proposal(api)
+        assert (await api("POST", decision(p, "cancel"))).json() == before
+        assert (await api("POST", decision(p, "confirm"))).status_code == 409
+        assert (await api("GET")).json() == before
+    asyncio.run(check())
+
+
+def test_parallel_repeated_confirm(api):
+    async def check():
+        path = decision(await proposal(api), "confirm")
+        replies = await asyncio.gather(api("POST", path), api("POST", path))
+        assert replies[0].json() == replies[1].json()
+        data = (await api("GET")).json()
+        assert (len(data["history"]), data["expenses"], data["inventory"][0]["quantity"]) == (5, 5670, 35)
+    asyncio.run(check())
+
+
+def test_insufficient_stock_at_preview_and_confirm(api):
+    async def check():
+        assert (await proposal(api, 41)).status_code == 409
+        a, b = await proposal(api, 30), await proposal(api, 30)
+        results = await asyncio.gather(*(api("POST", decision(p, "confirm")) for p in [a, b]))
+        assert sorted(r.status_code for r in results) == [200, 409]
+        data = (await api("GET")).json()
+        assert (data["inventory"][0]["quantity"], len(data["history"]), data["expenses"]) == (10, 5, 6370)
+    asyncio.run(check())
+
+
+def test_scope_and_input_validation(api):
+    async def check():
+        p = await proposal(api)
+        for other in [BASE.replace("test-farm", "other"), BASE.replace("chilli","rice"),
+                      BASE.replace("2026","2027")]:
+            assert (await api("POST", decision(p, "confirm").replace(BASE,other))).status_code == 404
+        assert (await api("GET", BASE.replace("chilli","rice"))).json()["history"] == []
+        for override in [{"price": 1}, {"stock": 999}, {"quantity": -1}, {"quantity": 0}]:
+            assert (await proposal(api, **override)).status_code == 422
+    asyncio.run(check())
+
+
+def test_price_change_requires_fresh_review(api, tmp_path):
+    async def check():
+        p = await proposal(api)
+        with sqlite3.connect(tmp_path / "ledger.sqlite3") as conn:
+            conn.execute("UPDATE inventory SET price=30")
+        assert (await api("POST", decision(p, "confirm"))).status_code == 409
+        assert (await api("GET")).json()["expenses"] == 5530
+        assert (await proposal(api)).json()["cost"] == 150
+    asyncio.run(check())
+
+
+def test_expense_failure_rolls_back_activity_and_stock(api, tmp_path):
+    async def check():
+        initial = (await api("GET")).json()
+        p = await proposal(api)
+        with sqlite3.connect(tmp_path / "ledger.sqlite3") as db:
+            db.execute("""CREATE TRIGGER fail_expense BEFORE INSERT ON expenses
+                          BEGIN SELECT RAISE(ABORT, 'forced failure'); END""")
+        with pytest.raises(sqlite3.IntegrityError):
+            await api("POST", decision(p, "confirm"))
+        assert (await api("GET")).json() == initial
+    asyncio.run(check())

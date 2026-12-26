@@ -22,16 +22,3 @@ def test_sqlite_and_timezone():
     assert ZoneInfo("Asia/Kolkata").key == "Asia/Kolkata"
     with sqlite3.connect(":memory:") as database:
         assert database.execute("SELECT 1").fetchone() == (1,)
-
-
-def test_fertilizer_preview():
-    async def check():
-        transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-            entry = {"quantity": 5, "price": 28, "stock": 40}
-            response = await client.post("/api/preview", json=entry)
-            assert response.json() == {"cost": 140, "remaining": 35}
-            assert (await client.post("/api/preview", json={**entry, "quantity": 41})).status_code == 409
-            assert (await client.post("/api/preview", json={**entry, "quantity": -1})).status_code == 422
-
-    asyncio.run(check())
