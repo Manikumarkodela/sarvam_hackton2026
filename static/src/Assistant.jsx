@@ -3,7 +3,7 @@ import { Keyboard, Mic, Square, Volume2 } from 'lucide-react'
 import { Button, Sheet } from './ui'
 import { money } from './data'
 
-const Speech = window.SpeechRecognition || window.webkitSpeechRecognition
+
 const prompts = [
   ['How much did I spend?', 'నా ఖర్చు ఎంత?'],
   ['How much urea is left?', 'యూరియా ఎంత ఉంది?'],
@@ -11,12 +11,13 @@ const prompts = [
   ['Log urea use', 'యూరియా వాడకం నమోదు'],
 ]
 
-function speak(text, lang) {
-  if (!window.speechSynthesis) return
-  window.speechSynthesis.cancel()
-  const message = new SpeechSynthesisUtterance(text)
-  message.lang = lang ? 'te-IN' : 'en-IN'
-  window.speechSynthesis.speak(message)
+async function remote(endpoint, body, signal, type = 'application/json') {
+  const response = await fetch('/api/assistant/' + endpoint, {
+    method: 'POST', headers: { 'Content-Type': type }, signal,
+    body: type === 'application/json' ? JSON.stringify(body) : body,
+  })
+  if (!response.ok) throw new Error('Sarvam unavailable')
+  return response.json()
 }
 
 export function Assistant({ lang, farm, total, save, open, setOpen }) {
@@ -30,18 +31,37 @@ export function Assistant({ lang, farm, total, save, open, setOpen }) {
   const timer = useRef(null)
   const request = useRef(null)
   const t = (en, te) => lang ? te : en
+  const playback = useRef(null)
+  const generation = useRef(0)
+  const language = lang ? 'te-IN' : 'en-IN'
+  const [warning, setWarning] = useState('')
   const next = farm.tasks.find(task => !task.done)
   const question = t('What would you like to know?', 'ఏం తెలుసుకోవాలి?')
 
   useEffect(() => () => {
     mic.current?.abort()
     clearTimeout(timer.current)
-    window.speechSynthesis?.cancel()
+    request.current?.abort()
+    generation.current++
+    playback.current?.pause()
   }, [])
+
+  async function speak(message) {
+    const version = ++generation.current
+    playback.current?.pause()
+    try {
+      const { audio } = await remote('speak', { text: message, language })
+      if (version !== generation.current) return
+      playback.current = new Audio('data:audio/wav;base64,' + audio)
+      await playback.current.play()
+    } catch {
+      if (version === generation.current) setWarning(t('Audio unavailable. Read the reply or tap Repeat.', 'ధ్వని అందుబాటులో లేదు. సమాధానం చదవండి.'))
+    }
+  }
 
   function answer(message) {
     setReply(message)
-    speak(message, lang)
+    speak(message)
   }
 
   function close() {
@@ -50,7 +70,9 @@ export function Assistant({ lang, farm, total, save, open, setOpen }) {
     mic.current?.abort()
     clearTimeout(timer.current)
     setListening(false)
-    window.speechSynthesis?.cancel()
+    generation.current++
+    playback.current?.pause()
+    setWarning('')
     setOpen(false)
     setText('')
     setReply('')
@@ -91,59 +113,91 @@ export function Assistant({ lang, farm, total, save, open, setOpen }) {
     answer(t('Saved to sample farm.', 'నమూనా పొలంలో నమోదు చేశాను.'))
   }
 
-  function ask(input) {
-    const value = input.trim().toLowerCase().replace(/[౦-౯]/g, digit => '౦౧౨౩౪౫౬౭౮౯'.indexOf(digit))
+  async function ask(input) {
+    request.current?.abort()
+    const controller = new AbortController()
+    request.current = controller
     setText(input)
     setOpen(true)
-    if (proposal) {
-      if (/^(yes|confirm|అవును|సరే|చేయి)[.!।]?$/.test(value)) confirm()
-      else if (/^(no|cancel|వద్దు|కాదు)[.!।]?$/.test(value)) close()
-      else answer(t('Say yes or no.', 'అవును లేదా వద్దు అని చెప్పండి.'))
-    } else if (/ఖర్చు|spend|spent|expense/.test(value)) {
-      answer(t(`Total expenses are ${money(total)}.`, `మొత్తం ఖర్చు ${total} రూపాయలు.`))
-    } else if (/తర్వాత|పని|task|next/.test(value)) {
-      answer(next?.title[lang] ?? t('No pending tasks.', 'పనులు లేవు.'))
-    } else if (/యూరియా|urea|stock|నిల్వ/.test(value)) {
-      if (/వేశ|వాడ|నమోదు|applied|used|log/.test(value)) {
-        const amount = value.match(/(?:^|\s)(\d+)\s*(?:kg|కిలో)/)?.[1]
-        setQuantity(amount || '0')
-        if (amount && /today|ఈ రోజు|ఈరోజు/.test(value)) preview(amount)
+    setBusy(true)
+    setWarning('')
+    try {
+      const action = await remote('intent', { text: input, language, pending: !!proposal, awaiting_quantity: !!quantity }, controller.signal)
+      if (proposal) {
+        if (action.intent === 'confirm') confirm()
+        else if (action.intent === 'cancel') close()
+        else answer(t('Say yes or no.', 'అవును లేదా వద్దు అని చెప్పండి.'))
+      } else if (action.intent === 'log') {
+        setQuantity(String(action.kg_today || 0))
+        if (action.kg_today) await preview(action.kg_today)
         else answer(t('How many kg of urea today?', 'ఈ రోజు ఎన్ని కిలోల యూరియా వేశారు?'))
-      } else answer(t(`${farm.stock} kg of urea left.`, `${farm.stock} కిలోల యూరియా ఉంది.`))
-    } else if (/చరిత్ర|history|గత|ఎరువు/.test(value)) {
-      answer(farm.records.slice(0, 2).map(r => r.title[lang] + ' ' + r.detail[lang]).join('. '))
-    } else {
-      answer(t('Try one of the questions below.', 'కింద ఉన్న ప్రశ్నల్లో ఒకటి అడగండి.'))
+      } else {
+        const replies = {
+          spend: t(`Total expenses are ${money(total)}.`, `మొత్తం ఖర్చు ${total} రూపాయలు.`),
+          stock: t(`${farm.stock} kg of urea left.`, `${farm.stock} కిలోల యూరియా ఉంది.`),
+          task: next?.title[lang] ?? t('No pending tasks.', 'పనులు లేవు.'),
+          history: farm.records.slice(0, 2).map(r => r.title[lang] + ' ' + r.detail[lang]).join('. '),
+          advice: t('Please ask an agriculture officer.', 'వ్యవసాయ అధికారిని అడగండి.'),
+        }
+        answer(replies[action.intent] || t('Try one of the questions below.', 'కింద ఉన్న ప్రశ్నల్లో ఒకటి అడగండి.'))
+      }
+    } catch {
+      if (!controller.signal.aborted) setReply(t('Could not reach the assistant. Please retry.', 'సహాయకుడు అందుబాటులో లేరు. మళ్లీ ప్రయత్నించండి.'))
+    } finally {
+      if (request.current === controller && !controller.signal.aborted) setBusy(false)
     }
   }
 
-  function listen() {
-    if (listening) return mic.current.stop()
-    window.speechSynthesis?.cancel()
+  async function listen() {
+    if (listening) return mic.current?.stop()
+    if (busy) return
+    playback.current?.pause()
+    const version = ++generation.current
     setOpen(true)
-    if (!Speech) return setReply(t('Voice unavailable. Type a question.', 'మైక్ అందుబాటులో లేదు. ప్రశ్న టైప్ చేయండి.'))
-    const recognition = new Speech()
-    mic.current = recognition
-    recognition.lang = lang ? 'te-IN' : 'en-IN'
-    recognition.onresult = event => {
-      if (mic.current === recognition) ask(event.results[0][0].transcript)
-    }
-    recognition.onerror = event => {
-      if (event.error !== 'aborted') setReply(t('Check microphone access or type below.', 'మైక్ అనుమతి చూడండి లేదా టైప్ చేయండి.'))
-    }
-    recognition.onend = () => {
-      if (mic.current !== recognition) return
-      clearTimeout(timer.current)
-      setListening(false)
-    }
+    setBusy(true)
+    setWarning('')
+    let stream
     try {
-      recognition.start()
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      if (version !== generation.current) {
+        stream.getTracks().forEach(track => track.stop())
+        return
+      }
+      const mimeType = ['audio/webm', 'audio/mp4', 'audio/ogg'].find(type => MediaRecorder.isTypeSupported(type))
+      if (!mimeType) throw new Error()
+      const recorder = new MediaRecorder(stream, { mimeType })
+      const chunks = []
+      let discarded = false
+      const stop = () => { if (recorder.state !== 'inactive') recorder.stop() }
+      mic.current = { stop, abort() { discarded = true; stop() } }
+      recorder.ondataavailable = event => chunks.push(event.data)
+      recorder.onstop = async () => {
+        clearTimeout(timer.current)
+        stream.getTracks().forEach(track => track.stop())
+        if (discarded) return
+        setListening(false)
+        setBusy(true)
+        const controller = new AbortController()
+        request.current = controller
+        try {
+          const result = await remote('transcribe?language=' + language, new Blob(chunks), controller.signal, mimeType)
+          if (!result.text?.trim()) throw new Error()
+          await ask(result.text)
+        } catch {
+          if (!controller.signal.aborted) setReply(t('Could not transcribe. Retry or type below.', 'మళ్లీ మాట్లాడండి లేదా టైప్ చేయండి.'))
+        } finally {
+          if (request.current === controller) setBusy(false)
+        }
+      }
+      recorder.start()
+      setListening(true)
+      timer.current = setTimeout(stop, 25000)
     } catch {
-      setReply(t('Type a question instead.', 'ప్రశ్న టైప్ చేయండి.'))
-      return
+      stream?.getTracks().forEach(track => track.stop())
+      if (version === generation.current) setReply(t('Check microphone access or type below.', 'మైక్ అనుమతి చూడండి లేదా టైప్ చేయండి.'))
+    } finally {
+      if (version === generation.current) setBusy(false)
     }
-    setListening(true)
-    timer.current = setTimeout(() => recognition.stop(), 25000)
   }
 
   const label = t('Tap to speak', 'మాట్లాడటానికి నొక్కండి')
@@ -173,10 +227,11 @@ export function Assistant({ lang, farm, total, save, open, setOpen }) {
           {text && <p className="mb-2 text-muted">{text}</p>}
           <p className="text-lg font-semibold">{listening ? t('Listening…', 'వింటున్నాను…') : busy ? '…' : reply || question}</p>
         </div>
+        {warning && <p role="status">{warning}</p>}
         {proposal ? <>
           <p>{t('Stock after use', 'మిగిలే నిల్వ')} · {proposal.remaining} kg</p>
           <div className="my-4 flex gap-2">
-            <Button onClick={confirm}>{t('Confirm', 'నమోదు చేయి')}</Button>
+            <Button disabled={busy || listening} onClick={confirm}>{t('Confirm', 'నమోదు చేయి')}</Button>
             <Button variant="outline" onClick={close}>{t('Cancel', 'వద్దు')}</Button>
           </div>
         </> : quantity ? <form onSubmit={event => { event.preventDefault(); preview(quantity) }}>
@@ -189,16 +244,16 @@ export function Assistant({ lang, farm, total, save, open, setOpen }) {
             event.preventDefault()
             ask(event.currentTarget.elements.query.value)
           }}>
-            <input name="query" required aria-label={question} placeholder={question} />
-            <Button>{t('Ask', 'అడగండి')}</Button>
+            <input disabled={busy || listening} name="query" required aria-label={question} placeholder={question} />
+            <Button disabled={busy || listening}>{t('Ask', 'అడగండి')}</Button>
           </form>
           <div className="mt-3 grid gap-2">
-            {prompts.map(prompt => <Button key={prompt[0]} variant="outline" onClick={() => ask(prompt[lang])}>{prompt[lang]}</Button>)}
+            {prompts.map(prompt => <Button disabled={busy || listening} key={prompt[0]} variant="outline" onClick={() => ask(prompt[lang])}>{prompt[lang]}</Button>)}
           </div>
         </>}
         <div className="mt-5 flex items-center gap-2">
           <Button disabled={busy} onClick={listen}>{listening ? <Square size={18} /> : <Mic size={18} />}{listening ? t('Stop', 'ఆపండి') : label}</Button>
-          {reply && <Button variant="ghost" aria-label={t('Repeat', 'మళ్లీ వినండి')} onClick={() => speak(reply, lang)}><Volume2 /></Button>}
+          {reply && <Button variant="ghost" aria-label={t('Repeat', 'మళ్లీ వినండి')} onClick={() => speak(reply)}><Volume2 /></Button>}
         </div>
       </Sheet>}
     </section>

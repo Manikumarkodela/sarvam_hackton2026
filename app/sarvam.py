@@ -1,0 +1,101 @@
+import json
+import os
+from pathlib import Path
+from typing import Literal
+
+import httpx
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, Field, ValidationError
+
+router = APIRouter(prefix="/api/assistant")
+Language = Literal["en-IN", "te-IN"]
+
+
+def api_key():
+    key = os.getenv("SARVAM_API_KEY")
+    env = Path(__file__).resolve().parents[1] / ".env"
+    if not key and env.is_file():
+        for line in env.read_text(encoding="utf-8-sig").splitlines():
+            name, _, value = line.partition("=")
+            if name.strip() == "SARVAM_API_KEY":
+                key = value.strip().strip("\"'")
+                break
+    if not key:
+        raise HTTPException(503, "Sarvam key is missing on the server.")
+    return key
+
+
+async def call(path, **kwargs):
+    async with httpx.AsyncClient(timeout=45) as client:
+        try:
+            result = await client.post("https://api.sarvam.ai/" + path,
+                                       headers={"api-subscription-key": api_key()}, **kwargs)
+            result.raise_for_status()
+            return result.json()
+        except (httpx.HTTPError, ValueError):
+            raise HTTPException(502, "Sarvam request failed. Check service access and retry.") from None
+
+
+class Message(BaseModel):
+    text: str = Field(min_length=1, max_length=1500)
+    language: Language
+
+
+class Query(Message):
+    pending: bool = False
+    awaiting_quantity: bool = False
+
+
+class Action(BaseModel):
+    intent: Literal["spend", "stock", "history", "task", "log", "confirm", "cancel", "advice", "unknown"]
+    kg_today: int | None = Field(default=None, gt=0, le=100000)
+
+
+@router.post("/intent")
+async def intent(query: Query):
+    tool = {"type": "function", "function": {"name": "route", "description": "Select a farm record action",
+                                              "parameters": Action.model_json_schema()}}
+    rules = ("Classify the user's farm request. spend = total expenditure or cost (e.g. How much did I spend?, నా ఖర్చు ఎంత?). "
+             "history = list past farm activities, not a spending total. stock = remaining inventory. "
+             "task = next scheduled work. log = propose recording urea use. "
+             "Only use stock/log for urea or generic stock. Use unknown for other items. "
+             "For fertilizer dose or agronomy questions use advice. For log, supply kg_today only for an "
+             "explicit whole kg amount applied today. If asked for today's kg, accept a bare quantity. "
+             "Choose confirm only for explicit unconditional agreement to the pending entry. "
+             "For negation choose cancel. Never guess fields.")
+    data = await call("v2/chat/completions", json={"model": "sarvam-105b", "tools": [tool],
+        "tool_choice": {"type": "function", "function": {"name": "route"}},
+        "messages": [{"role": "system", "content": rules + f" Pending={query.pending}. Asked for today's kg={query.awaiting_quantity}. Language={query.language}."},
+                     {"role": "user", "content": query.text}]})
+    try:
+        function = data["choices"][0]["message"]["tool_calls"][0]["function"]
+        if function["name"] != "route":
+            raise ValueError()
+        return Action.model_validate(json.loads(function["arguments"]))
+    except (KeyError, IndexError, ValueError, TypeError, ValidationError):
+        raise HTTPException(502, "Could not interpret the request.") from None
+
+
+@router.post("/transcribe")
+async def transcribe(request: Request, language: Language):
+    mime = request.headers.get("content-type", "").split(";")[0]
+    formats = {"audio/webm": "webm", "audio/mp4": "mp4", "audio/ogg": "ogg"}
+    if mime not in formats:
+        raise HTTPException(415, "Unsupported recording format.")
+    clip = bytearray()
+    async for chunk in request.stream():
+        if len(clip) + len(chunk) > 2_000_000:
+            raise HTTPException(413, "Recording too large.")
+        clip.extend(chunk)
+    if not clip:
+        raise HTTPException(400, "Empty recording.")
+    result = await call("speech-to-text", files={"file": ("clip." + formats[mime], bytes(clip), mime)},
+                        data={"model": "saaras:v4", "mode": "transcribe", "language_code": language})
+    return {"text": result["transcript"]}
+
+
+@router.post("/speak")
+async def speak(message: Message):
+    result = await call("text-to-speech", json={"model": "bulbul:v3", "text": message.text,
+                                               "language_code": message.language})
+    return {"audio": result["audios"][0]}

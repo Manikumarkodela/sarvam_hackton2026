@@ -3,8 +3,10 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from .sarvam import router
 
 app = FastAPI(title="KisanMitra AI")
+app.include_router(router)
 
 
 @app.get("/health")
