@@ -3,3 +3,5 @@ uvicorn==0.41.0
 httpx==0.28.1
 tzdata==2025.2
 pytest>=8,<10
+livekit-agents[sarvam]==1.9.7
+python-dotenv==1.2.5

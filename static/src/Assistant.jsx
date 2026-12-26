@@ -29,6 +29,9 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
   const [busy, setBusy] = useState(false)
   const mic = useRef(null)
   const [manual, setManual] = useState(false)
+  const [voiceState, setVoiceState] = useState('')
+  const [conversation, setConversation] = useState([])
+  const voice = useRef(null)
   const request = useRef(null)
   const t = (en, te) => lang ? te : en
   const playback = useRef(null)
@@ -39,6 +42,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
   const question = t('What would you like to know?', 'ఏం తెలుసుకోవాలి?')
 
   useEffect(() => () => {
+    voice.current?.()
     mic.current?.abort()
     request.current?.abort()
     generation.current++
@@ -64,6 +68,8 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
   }
 
   async function close() {
+    voice.current?.()
+    setConversation([])
     if (proposal) {
       try {
         const r = await fetch(url + '/proposals/' + proposal.id + '/cancel', { method: 'POST' })
@@ -173,7 +179,46 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
     }
   }
 
+  async function conversationMode() {
+    if (voiceState) return voice.current?.()
+    if (busy || listening || proposal || quantity) return
+    generation.current++
+    playback.current?.pause()
+    setOpen(true)
+    setText('')
+    setReply('')
+    setWarning('')
+    setConversation([])
+    setVoiceState('connecting')
+    let cancelled = false
+    voice.current = () => {
+      cancelled = true
+      setVoiceState('')
+    }
+    const errors = {
+      credentials: t('Set LiveKit credentials on the server.', 'సర్వర్‌లో LiveKit వివరాలు నమోదు చేయండి.'),
+      limit: t('Voice session ended at the time limit.', 'సమయ పరిమితి ముగిసింది.'),
+      microphone: t('Allow microphone access.', 'మైక్ అనుమతి ఇవ్వండి.'),
+      playback: t('Allow audio playback and try again.', 'ఆడియో అనుమతి ఇచ్చి మళ్లీ ప్రయత్నించండి.'),
+      disconnected: t('Voice connection ended.', 'వాయిస్ కనెక్షన్ ముగిసింది.'),
+      unavailable: t('Voice agent unavailable. Check the worker and try again.', 'వాయిస్ సహాయకుడు అందుబాటులో లేడు. మళ్లీ ప్రయత్నించండి.'),
+    }
+    const module = await import('./voice').catch(() => null)
+    if (cancelled) return
+    if (!module) {
+      setVoiceState('')
+      setWarning(errors.unavailable)
+      return
+    }
+    voice.current = module.startVoice({
+      url, nextTask: next?.title[lang] || '', status: setVoiceState, transcript: setConversation,
+      error: code => setWarning(errors[code]),
+      review: kg => preview(kg),
+    })
+  }
+
   async function listen() {
+    if (voiceState) return
     if (listening) return mic.current?.stop()
     if (busy) return
     playback.current?.pause()
@@ -275,6 +320,13 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
   }
 
   const label = t('Tap to speak', 'మాట్లాడటానికి నొక్కండి')
+  const states = {
+    connecting: t('Connecting…', 'కనెక్ట్ అవుతోంది…'),
+    listening: t('Listening…', 'వింటున్నాను…'),
+    thinking: t('Thinking…', 'ఆలోచిస్తున్నాను…'),
+    speaking: t('Speaking…', 'మాట్లాడుతున్నాను…'),
+  }
+  const voiceLabel = t('Voice mode', 'వాయిస్ మోడ్')
   return (
     <section className="landscape" aria-label={t('Voice assistant', 'వాయిస్ సహాయకుడు')}>
       <div className="voice">
@@ -289,6 +341,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
           <button className={`mic ${listening ? 'listening' : ''}`} aria-label={label} onClick={listen}><Mic strokeWidth={1.8} /></button>
         </div>
         <div className="prompt flex items-center justify-center gap-1">
+          <button className="min-h-11 font-semibold" onClick={conversationMode}>{voiceLabel}</button>
           <button className="min-h-11 font-semibold" onClick={listen}>{label}</button>
           <button aria-label={t('Type a question', 'ప్రశ్న టైప్ చేయండి')} className="grid size-11 place-items-center rounded-full hover:bg-white/50" onClick={() => setOpen(true)}>
             <Keyboard size={20} />
@@ -297,11 +350,17 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
       </div>
       {open && <Sheet title={t('Farm assistant', 'రైతు సహాయకుడు')} close={close}>
         <p className="mb-3 text-sm text-muted">{t('Sample farm', 'నమూనా పొలం')}</p>
+        {conversation.length > 0 && <div className="mb-4 max-h-64 overflow-y-auto" role="log">
+          {conversation.map(({ mine, text }, index) => <p key={index} className="mb-2">
+            <strong>{mine ? t('You', 'మీరు') : 'KisanMitra'}</strong> {text}
+          </p>)}
+        </div>}
         <div role="status" className="mb-4">
           {text && <p className="mb-2 text-muted">{text}</p>}
-          <p className="text-lg font-semibold">{listening ? t('Listening…', 'వింటున్నాను…') : busy ? '…' : reply || question}</p>
+          <p className="text-lg font-semibold">{states[voiceState] || (listening ? t('Listening…', 'వింటున్నాను…') : busy ? '…' : reply || question)}</p>
         </div>
         {warning && <p role="status">{warning}</p>}
+        {voiceState ? <Button onClick={conversationMode}><Square size={18} />{t('End voice session', 'వాయిస్ ముగించండి')}</Button> : <>
         {proposal ? <>
           <p>{t('Stock after use', 'మిగిలే నిల్వ')} · {proposal.remaining} kg</p>
           <div className="my-4 flex gap-2">
@@ -330,9 +389,11 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
           {t('Long recording · tap Stop when finished', 'దీర్ఘ రికార్డింగ్ · పూర్తయ్యాక ఆపండి')}
         </label>
         <div className="mt-5 flex items-center gap-2">
+          {!proposal && !quantity && <Button disabled={busy || listening} onClick={conversationMode}>{voiceLabel}</Button>}
           <Button disabled={busy} onClick={listen}>{listening ? <Square size={18} /> : <Mic size={18} />}{listening ? t('Stop', 'ఆపండి') : label}</Button>
           {reply && <Button variant="ghost" aria-label={t('Repeat', 'మళ్లీ వినండి')} onClick={() => speak(reply)}><Volume2 /></Button>}
         </div>
+        </>}
       </Sheet>}
     </section>
   )

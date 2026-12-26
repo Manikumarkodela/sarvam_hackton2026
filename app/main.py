@@ -6,11 +6,13 @@ from fastapi import APIRouter, FastAPI
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from .sarvam import router
+from .voice_token import router as voice_router
 from .db import transaction
 from . import tools
 
 app = FastAPI(title="KisanMitra AI")
 app.include_router(router)
+app.include_router(voice_router)
 
 
 @app.get("/health")
