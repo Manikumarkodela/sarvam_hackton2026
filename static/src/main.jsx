@@ -3,7 +3,7 @@ import { ledgerUrl, viewOf } from './ledger'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowRight, BookOpen, CalendarDays, Check, ChevronDown, Clock3, Mic,
-  Home, Leaf, ListChecks, Menu, Play, Plus, Sprout, Users, Wallet,
+  Home, Languages, Leaf, ListChecks, Menu, Play, Plus, Sprout, Users, Wallet, CheckCircle2, X,
 } from 'lucide-react'
 import { Button, Sheet } from './ui'
 import { Assistant } from './Assistant'
@@ -14,7 +14,7 @@ import './header.css'
 
 const pages = [
   ['home', Home, 'Home', 'హోమ్'],
-  ['memory', BookOpen, 'Farm memory', 'పొలం చరిత్ర'],
+  ['memory', BookOpen, 'History', 'చరిత్ర'],
   ['expenses', Wallet, 'Expenses', 'ఖర్చులు'],
   ['tasks', ListChecks, 'Tasks', 'పనులు'],
   ['workers', Users, 'Workers', 'కూలీలు'],
@@ -33,6 +33,12 @@ function App() {
   const [schedules, setSchedules] = useState({})
   const schedule = schedules[url] || loadSchedule(scheduleKey)
   const [storageError, setStorageError] = useState(false)
+  const [saved, setSaved] = useState(false)
+  useEffect(() => {
+    if (!saved) return
+    const timeout = setTimeout(() => setSaved(false), 3500)
+    return () => clearTimeout(timeout)
+  }, [saved])
   const [loaded, setLoaded] = useState(null)
   const [attempt, retry] = useState(0)
   useEffect(() => {
@@ -70,6 +76,7 @@ function App() {
       localStorage.setItem(scheduleKey, JSON.stringify(updated))
       setSchedules({ ...schedules, [url]: updated })
       setStorageError(false)
+      setSaved(true)
       return true
     } catch {
       setStorageError(true)
@@ -119,7 +126,10 @@ function App() {
     {id === 'video' && <Play size={15} aria-hidden="true" />}{label}
   </button>)
   const title = links.find(([id]) => id === dialog)?.[1]
-  const setupLabel = t('Set up now', 'ఇప్పుడే ప్రారంభించండి')
+  const setupLabel = t('Set up now', 'ప్రారంభించండి')
+  const cropButton = <Button variant="outline" onClick={() => setDialog('crop')}>
+    <Leaf size={19} aria-hidden="true" />{crops[crop][lang]}<ChevronDown size={16} aria-hidden="true" />
+  </Button>
   return <div lang={lang ? 'te' : 'en'}>
     <header className="floating-header">
         <a href="#home" className="brand" onClick={() => navigate('home')}>
@@ -131,33 +141,34 @@ function App() {
           onClick={() => setDialog('menu')}><Menu size={22} /></button>
     </header>
     <main>
-      {loaded.temporary && <p className="wrap py-2 text-sm" role="status">
-        {t('Sample farm only. Records may reset between requests.', 'నమూనా పొలం మాత్రమే. రికార్డులు మళ్లీ మొదటికి రావచ్చు.')}
-      </p>}
+      {saved && !dialog && <p role="status" className="saved-notice"><CheckCircle2 size={22} />{t('Saved', 'భద్రపరిచాం')}</p>}
       {storageError && <p role="alert">{t('Could not save to this browser.', 'ఈ బ్రౌజర్‌లో భద్రపరచలేకపోయాం.')}</p>}
       {home && <Assistant {...{ lang, farm, total, url, extraSpend }} save={data => setLoaded({ ...loaded, data: viewOf(data) })}
+        controls={<div className="farm-controls">{cropButton}
+          <Button variant="outline" onClick={() => setDialog('languages')}>
+            <Languages size={20} aria-hidden="true" />{t('English', 'తెలుగు')}
+          </Button>
+        </div>}
         open={voice} setOpen={setVoice} reviewEntry={draft => { setVoice(false); setDialog(draft) }} />}
       <div className="wrap content">
         <nav className="farm-nav" aria-label={t('Farm pages', 'పొలం పేజీలు')}>
           {pages.map(([id, Icon, en, te]) => <button key={id} aria-current={page === id ? 'page' : undefined}
             onClick={() => navigate(id)}><Icon size={20} aria-hidden="true" />{t(en, te)}</button>)}
         </nav>
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        {!home && <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-x-3">
-            <h2>{home ? t('My farm', 'నా పొలం') : pages.find(item => item[0] === page)?.[lang + 2]}</h2>
+            <h2>{pages.find(item => item[0] === page)?.[lang + 2]}</h2>
             <span className="text-sm text-muted">{t('Sample data', 'నమూనా వివరాలు')}</span>
           </div>
-          <Button variant="outline" className="px-4" onClick={() => setDialog('crop')}>
-            <Leaf size={18} />{crops[crop][lang]}<ChevronDown size={16} />
-          </Button>
-        </div>
-        {home && <div className="summaries">
-          {summary(Wallet, t('Season expenses', 'సీజన్ ఖర్చు'), money(total), 'expenses', 'gold')}
-          {summary(Sprout, t('Urea stock', 'యూరియా నిల్వ'), farm.stock + ' kg', 'memory', 'green', true)}
-          {summary(CalendarDays, t('Pending tasks', 'మిగిలిన పనులు'), pending.length, 'tasks', 'clay')}
+          {cropButton}
         </div>}
-        {(home || page === 'tasks' || page === 'expenses') && <div className="my-4 flex flex-wrap gap-2">
-          {page !== 'expenses' && <Button onClick={() => setDialog({ intent: 'add_task' })}>
+        {home && <div className="summaries">
+          {summary(Wallet, t('Expenses', 'ఖర్చులు'), money(total), 'expenses', 'gold')}
+          {summary(Sprout, t('Urea stock', 'యూరియా నిల్వ'), farm.stock + ' kg', 'memory', 'green', true)}
+          {summary(CalendarDays, t('Tasks', 'పనులు'), pending.length, 'tasks', 'clay')}
+        </div>}
+        {(home || page === 'tasks' || page === 'expenses') && <div className="quick-add">
+          {page !== 'expenses' && <Button variant="outline" onClick={() => setDialog({ intent: 'add_task' })}>
             <Plus size={18} />{t('Add task', 'పని జోడించండి')}
           </Button>}
           {page !== 'tasks' && <Button variant="outline" onClick={() => setDialog({ intent: 'add_expense' })}>
@@ -179,7 +190,7 @@ function App() {
               <span className={'symbol ' + (entry.type === 'labor' ? 'gold' : 'green')}>
                 {entry.type === 'expense' ? <Wallet /> : entry.type === 'labor' ? <Users /> : <Sprout />}
               </span>
-              <div className="grow"><strong>{entry.title[lang]}</strong>
+              <div className="grow"><strong dir="auto">{entry.title[lang]}</strong>
                 <p>{entry.date}{entry.detail[lang] && ' · ' + entry.detail[lang]}</p>
               </div>
               <strong>{money(entry.cost)}</strong>
@@ -191,7 +202,7 @@ function App() {
               <input type="checkbox" checked={!!task.done} onChange={e => saveSchedule({
                 tasks: farm.tasks.map(item => item === task ? { ...item, done: e.target.checked } : item),
               })} />
-              <div><strong className={task.done ? 'line-through' : ''}>{task.title[lang]}</strong>
+              <div><strong dir="auto" className={task.done ? 'line-through' : ''}>{task.title[lang]}</strong>
                 <p><Clock3 size={15} />{dateLabel(task.date, lang)}{task.time && ' · ' + task.time}</p>
               </div>
             </label>)}
@@ -210,6 +221,9 @@ function App() {
             </Button>
           </div>)}
         </section>}
+        {loaded.temporary && <p className="mt-5 text-sm" role="status">
+          {t('Sample farm. Records may reset between requests.', 'నమూనా పొలం. రికార్డులు మళ్లీ మొదటికి రావచ్చు.')}
+        </p>}
       </div>
     </main>
     {dialog === 'crop' && <Sheet title={t('Choose crop', 'పంట ఎంచుకోండి')} close={close}>
@@ -265,10 +279,11 @@ function App() {
     {dialog?.name && <Sheet title="Simulated" close={close}>
       <p>{dialog.name[lang]} · {dialog.work[lang]} · {dialog.count} {t('workers', 'మంది కూలీలు')}</p>
       <p className="my-4">{t('This is a simulation. No message will be sent.', 'ఇది నమూనా మాత్రమే. సందేశం పంపబడదు.')}</p>
-      <Button onClick={() => {
+      <div className="review-actions"><Button onClick={() => {
         update({ workers: farm.workers.map(worker => worker === dialog ? { ...worker, sent: true } : worker) })
         close()
-      }}>{t('Approve simulation', 'ఆమోదించండి')}</Button>
+      }}><Check size={20} />{t('Confirm', 'నిర్ధారించండి')}</Button>
+      <Button variant="outline" onClick={close}><X size={20} />{t('Cancel', 'రద్దు')}</Button></div>
     </Sheet>}
   </div>
 }

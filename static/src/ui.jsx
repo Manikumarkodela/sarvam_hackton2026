@@ -6,7 +6,7 @@ import { twMerge } from 'tailwind-merge'
 import { X } from 'lucide-react'
 
 const buttonVariants = cva(
-  'inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 font-semibold transition-colors disabled:opacity-50',
+  'inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-4 py-2 font-semibold transition-colors disabled:opacity-50',
   {
     variants: {
       variant: {
@@ -29,10 +29,10 @@ export function Sheet({ title, close, children }) {
     <Dialog.Root open onOpenChange={open => !open && close()}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-forest/40" />
-        <Dialog.Content aria-describedby={undefined} className="sheet fixed z-50 w-full max-w-md overflow-y-auto bg-paper p-6 shadow-xl">
+        <Dialog.Content aria-describedby={undefined} className="sheet fixed z-50 w-full max-w-md overflow-y-auto bg-paper p-4 sm:p-6 shadow-xl">
           <div className="mb-5 flex items-center justify-between gap-2">
             <Dialog.Title className="text-xl font-bold">{title}</Dialog.Title>
-            <Dialog.Close aria-label="Close / మూసివేయి" className="grid size-11 place-items-center rounded-full hover:bg-leaf">
+            <Dialog.Close aria-label="Close / మూసివేయి" className="grid size-12 shrink-0 place-items-center rounded-full hover:bg-leaf">
               <X size={22} />
             </Dialog.Close>
           </div>

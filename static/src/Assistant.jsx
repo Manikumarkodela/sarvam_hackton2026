@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Keyboard, Mic, Square, Volume2 } from 'lucide-react'
+import { CheckCircle2, CircleAlert, Keyboard, LoaderCircle, Mic, Square, Volume2, X, Check } from 'lucide-react'
 import { Button, Sheet } from './ui'
 import { money } from './data'
 
@@ -20,10 +20,11 @@ async function remote(endpoint, body, signal, type = 'application/json') {
   return response.json()
 }
 
-export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewEntry, extraSpend }) {
+export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewEntry, extraSpend, controls }) {
   const [listening, setListening] = useState(false)
   const [text, setText] = useState('')
   const [reply, setReply] = useState('')
+  const [outcome, setOutcome] = useState('')
   const [quantity, setQuantity] = useState('')
   const [proposal, setProposal] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -65,7 +66,8 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
     }
   }
 
-  function answer(message) {
+  function answer(message, result = '') {
+    setOutcome(result)
     setReply(message)
     speak(message)
   }
@@ -79,6 +81,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
         const r = await fetch(url + '/proposals/' + proposal.id + '/cancel', { method: 'POST' })
         if (!r.ok) throw new Error()
       } catch {
+        setOutcome('error')
         setReply(t('Could not cancel. Please retry.', 'రద్దు కాలేదు. మళ్లీ ప్రయత్నించండి.'))
         return
       }
@@ -93,6 +96,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
     setOpen(false)
     setText('')
     setReply('')
+    setOutcome('')
     setQuantity('')
     setProposal(null)
   }
@@ -101,6 +105,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
     const controller = new AbortController()
     request.current = controller
     setBusy(true)
+    setOutcome('')
     try {
       const response = await fetch(url + '/preview', {
         method: 'POST',
@@ -110,7 +115,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
       })
       if (response.status === 409) {
         const { detail } = await response.json()
-        answer(t(`Only ${detail.available} kg available. Enter less.`, `${detail.available} కిలోలే ఉన్నాయి. తక్కువ పరిమాణం చెప్పండి.`))
+        answer(t(`Only ${detail.available} kg available. Enter less.`, `${detail.available} కిలోలే ఉన్నాయి. తక్కువ పరిమాణం చెప్పండి.`), 'error')
       } else if (response.ok) {
         const data = await response.json()
         setProposal({ ...data, quantity: value })
@@ -118,13 +123,14 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
       } else throw new Error()
     } catch {
       if (controller.signal.aborted) return
-      answer(t('Start the FastAPI server and retry.', 'సర్వర్ ప్రారంభించి మళ్లీ ప్రయత్నించండి.'))
+      answer(t('Could not review the entry. Try again.', 'వివరాలు చూడలేకపోయాం. మళ్లీ ప్రయత్నించండి.'), 'error')
     } finally {
       if (!controller.signal.aborted) setBusy(false)
     }
   }
 
   async function confirm() {
+    if (!proposal) return
     setBusy(true)
     try {
       const r = await fetch(url + '/proposals/' + proposal.id + '/confirm', { method: 'POST' })
@@ -133,15 +139,16 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
         setProposal(null)
         answer(detail.reason === 'stock'
           ? t(`Only ${detail.available} kg available. Review again.`, `${detail.available} కిలోలే ఉన్నాయి. మళ్లీ చూడండి.`)
-          : t('The proposal changed. Review again.', 'వివరాలు మారాయి. మళ్లీ చూడండి.'))
+          : t('The proposal changed. Review again.', 'వివరాలు మారాయి. మళ్లీ చూడండి.'), 'error')
         return
       }
       if (!r.ok) throw new Error()
       save(await r.json())
       setProposal(null)
       setQuantity('')
-      answer(t('Saved to sample farm.', 'నమూనా పొలంలో నమోదు చేశాను.'))
+      answer(t('Saved to sample farm.', 'నమూనా పొలంలో నమోదు చేశాను.'), 'success')
     } catch {
+      setOutcome('error')
       setReply(t('Could not verify the save. Retry Confirm.', 'నమోదు తనిఖీ కాలేదు. మళ్లీ నిర్ధారించండి.'))
     } finally {
       setBusy(false)
@@ -153,6 +160,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
     const controller = new AbortController()
     request.current = controller
     setText(input)
+    setOutcome('')
     setOpen(true)
     setBusy(true)
     setWarning('')
@@ -184,8 +192,11 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
         answer(message)
       }
     } catch (error) {
-      if (!controller.signal.aborted) setReply(error.message === 'rate' ? rateMessage :
-        t('Could not reach the assistant. Please retry.', 'సహాయకుడు అందుబాటులో లేరు. మళ్లీ ప్రయత్నించండి.'))
+      if (!controller.signal.aborted) {
+        setOutcome('error')
+        setReply(error.message === 'rate' ? rateMessage :
+          t('Could not reach the assistant. Please retry.', 'సహాయకుడు అందుబాటులో లేరు. మళ్లీ ప్రయత్నించండి.'))
+      }
     } finally {
       if (request.current === controller && !controller.signal.aborted) setBusy(false)
     }
@@ -199,6 +210,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
     setOpen(true)
     setText('')
     setReply('')
+    setOutcome('')
     setWarning('')
     setConversation([])
     setVoiceState('connecting')
@@ -240,6 +252,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
     const version = ++generation.current
     setOpen(true)
     setBusy(true)
+    setOutcome('')
     setWarning('')
     let stream, socket, context, node, timer, limitSeconds
     let stopping = false
@@ -261,6 +274,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
       abort()
       setListening(false)
       setBusy(false)
+      setOutcome('error')
       const errors = {
         rate: rateMessage,
         format: t('Unsupported audio format. Try another browser.', 'ఆడియో ఫార్మాట్ సరిపోలలేదు. మరో బ్రౌజర్ వాడండి.'),
@@ -342,44 +356,47 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
     speaking: t('Speaking…', 'మాట్లాడుతున్నాను…'),
   }
   const voiceLabel = t('Voice mode', 'వాయిస్ మోడ్')
+  const status = states[voiceState] || (listening ? states.listening : busy ? t('Processing…', 'ప్రాసెస్ చేస్తున్నాం…') : reply)
+  const StatusIcon = outcome === 'success' ? CheckCircle2 : outcome === 'error' ? CircleAlert :
+    listening || voiceState === 'listening' ? Mic : busy || voiceState === 'thinking' || voiceState === 'connecting' ? LoaderCircle : null
   return (
     <section className="landscape" aria-label={t('Voice assistant', 'వాయిస్ సహాయకుడు')}>
       <div className="voice">
-        <h1>{t('Hello, farmer!', 'నమస్తే రైతన్న!')}</h1>
-        <div className="flex items-center justify-center gap-6 sm:gap-9">
-          {['left', 'right'].map(side => (
-            <div key={side} aria-hidden="true" className={`wave ${side}`}>
-              {[5, 10, 18, 8, 25, 38, 21, 12, 26, 46, 31, 14, 22, 8, 14, 6].map((height, index) =>
-                <i key={index} style={{ height }} />)}
-            </div>
-          ))}
-          <button className={`mic ${voiceState ? 'listening' : ''}`} aria-label={voiceLabel} onClick={conversationMode}><Mic strokeWidth={1.8} /></button>
-        </div>
-        <div className="prompt flex items-center justify-center gap-1">
-          <button className="min-h-11 font-semibold" onClick={conversationMode}>{t('Start a conversation', 'సంభాషణ ప్రారంభించండి')}</button>
-          <button aria-label={t('Type a question', 'ప్రశ్న టైప్ చేయండి')} className="grid size-11 place-items-center rounded-full hover:bg-white/50" onClick={() => setOpen(true)}>
-            <Keyboard size={20} />
-          </button>
-        </div>
+        {controls}
+        <h1>{t('Tap to speak', 'మాట్లాడటానికి నొక్కండి')}</h1>
+        <button className={`mic ${voiceState ? 'listening' : ''}`} aria-label={voiceLabel} onClick={conversationMode}>
+          <Mic strokeWidth={2} aria-hidden="true" />
+        </button>
+        <button aria-label={t('Type a question', 'ప్రశ్న టైప్ చేయండి')} className="type-action" onClick={() => setOpen(true)}>
+          <Keyboard size={23} aria-hidden="true" />{t('Type', 'టైప్ చేయండి')}
+        </button>
       </div>
-      {open && <Sheet title={t('Farm assistant', 'రైతు సహాయకుడు')} close={close}>
-        <p className="mb-3 text-sm text-muted">{t('Sample farm', 'నమూనా పొలం')}</p>
+      {open && <Sheet title={proposal ? t('Review urea use', 'యూరియా వాడకం తనిఖీ') : t('Farm assistant', 'రైతు సహాయకుడు')} close={close}>
         {conversation.length > 0 && <div className="mb-4 max-h-64 overflow-y-auto" role="log">
           {conversation.map(({ mine, text }, index) => <p key={index} className="mb-2">
-            <strong>{mine ? t('You', 'మీరు') : 'agrivo'}</strong> {text}
+            <strong>{mine ? t('You', 'మీరు') : 'agrivo'}</strong> <bdi>{text}</bdi>
           </p>)}
         </div>}
-        <div role="status" className="mb-4">
-          {text && <p className="mb-2 text-muted">{text}</p>}
-          <p className="text-lg font-semibold">{states[voiceState] || (listening ? t('Listening…', 'వింటున్నాను…') : busy ? '…' : reply || question)}</p>
+        <div role="status" aria-atomic="true" className="mb-4">
+          {text && <p className="mb-2 text-muted" dir="auto">{text}</p>}
+          {(!proposal || busy || listening || outcome) && <div className={`response ${outcome}`}>
+            {StatusIcon && <StatusIcon aria-hidden="true" size={23} />}
+            <p dir="auto">{status || question}</p>
+          </div>}
         </div>
-        {warning && <p role="status">{warning}</p>}
+        {warning && <p className="response error" role="alert"><CircleAlert size={22} aria-hidden="true" />{warning}</p>}
         {voiceState ? <Button onClick={conversationMode}><Square size={18} />{t('End voice session', 'వాయిస్ ముగించండి')}</Button> : <>
         {proposal ? <>
-          <p>{t('Stock after use', 'మిగిలే నిల్వ')} · {proposal.remaining} kg</p>
-          <div className="my-4 flex gap-2">
-            <Button disabled={busy || listening} onClick={confirm}>{t('Confirm', 'నమోదు చేయి')}</Button>
-            <Button disabled={busy} variant="outline" onClick={close}>{t('Cancel', 'వద్దు')}</Button>
+          <dl className="review-details">
+            <div><dt>{t('Date', 'తేదీ')}</dt><dd>{proposal.date}</dd></div>
+            <div><dt>{t('Urea used', 'యూరియా వాడకం')}</dt><dd>{proposal.quantity} kg</dd></div>
+            <div><dt>{t('Price per kg', 'కిలో ధర')}</dt><dd>{money(proposal.price)}</dd></div>
+            <div><dt>{t('Expense', 'ఖర్చు')}</dt><dd>{money(proposal.cost)}</dd></div>
+            <div><dt>{t('Stock after use', 'మిగిలే నిల్వ')}</dt><dd>{proposal.remaining} kg</dd></div>
+          </dl>
+          <div className="review-actions">
+            <Button disabled={busy || listening} onClick={confirm}><Check size={20} />{t('Confirm', 'నిర్ధారించండి')}</Button>
+            <Button disabled={busy} variant="outline" onClick={close}><X size={20} />{t('Cancel', 'రద్దు')}</Button>
           </div>
         </> : quantity ? <form onSubmit={event => { event.preventDefault(); preview(quantity) }}>
           <label>{t('Urea today (kg)', 'ఈ రోజు యూరియా (కిలోలు)')}{farm.price != null && ' · ' + money(farm.price) + '/kg'}
@@ -387,12 +404,17 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
           </label>
           <Button disabled={busy || listening}>{t('Review', 'చూడండి')}</Button>
         </form> : <>
-          <form className="flex items-center gap-2" onSubmit={event => {
+          <form className="question-form" onSubmit={event => {
             event.preventDefault()
             ask(event.currentTarget.elements.query.value)
           }}>
-            <input disabled={busy || listening} name="query" required maxLength={1500} aria-label={question} placeholder={question} />
-            <Button className="shrink-0 whitespace-nowrap" disabled={busy || listening}>{t('Ask', 'అడగండి')}</Button>
+            <textarea rows="2" dir="auto" disabled={busy || listening} name="query" required maxLength={1500} aria-label={question} placeholder={question}
+              onKeyDown={event => {
+                if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
+                event.preventDefault()
+                event.currentTarget.form.requestSubmit()
+              }} />
+            <Button className="shrink-0" disabled={busy || listening}>{t('Ask', 'అడగండి')}</Button>
           </form>
           <details className="mt-3">
             <summary className="cursor-pointer">{t('Example questions', 'ఉదాహరణ ప్రశ్నలు')}</summary>
@@ -401,14 +423,14 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
             </div>
           </details>
         </>}
-        <label className="mt-4 flex items-center gap-2">
+        {!proposal && <label className="mt-4 flex min-h-12 items-center gap-2">
           <input type="checkbox" checked={manual} disabled={busy || listening} onChange={event => setManual(event.target.checked)} />
           {t('Long recording · tap Stop when finished', 'దీర్ఘ రికార్డింగ్ · పూర్తయ్యాక ఆపండి')}
-        </label>
-        <div className="mt-5 flex items-center gap-2">
+        </label>}
+        <div className="mt-5 flex flex-wrap items-center gap-2">
           {!proposal && !quantity && <Button disabled={busy || listening} onClick={conversationMode}>{voiceLabel}</Button>}
           <Button disabled={busy} onClick={listen}>{listening ? <Square size={18} /> : <Mic size={18} />}{listening ? t('Stop', 'ఆపండి') : label}</Button>
-          {reply && <Button variant="ghost" aria-label={t('Repeat', 'మళ్లీ వినండి')} onClick={() => speak(reply)}><Volume2 /></Button>}
+          {reply && !listening && !busy && <Button variant="ghost" aria-label={t('Repeat', 'మళ్లీ వినండి')} onClick={() => speak(reply)}><Volume2 /></Button>}
         </div>
         </>}
       </Sheet>}
