@@ -1,6 +1,6 @@
-# KisanMitra AI
+# agrivo
 
-KisanMitra AI helps farmers record fieldwork and check expenses, fertilizer stock and upcoming tasks by speaking or typing. The mobile-friendly website supports English and Telugu and is designed for farmers growing any crop.
+agrivo helps farmers record fieldwork and check expenses, fertilizer stock and upcoming tasks by speaking or typing. The mobile-friendly website supports English and Telugu and is designed for farmers growing any crop.
 
 Built for the **Sarvam Year-End Hackathon 2026** (Open Initiative).
 
@@ -77,7 +77,7 @@ Run this command in PowerShell from the project folder.
 .\.venv\Scripts\python.exe -m uvicorn app.main:app
 ```
 
-Open [KisanMitra AI](http://127.0.0.1:8000/) in your browser. Keep PowerShell open while you use the app. Press **Ctrl+C** to stop it.
+Open [agrivo](http://127.0.0.1:8000/) in your browser. Keep PowerShell open while you use the app. Press **Ctrl+C** to stop it.
 
 ### Editing the app
 

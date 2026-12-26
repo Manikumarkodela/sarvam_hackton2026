@@ -362,7 +362,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
         <p className="mb-3 text-sm text-muted">{t('Sample farm', 'నమూనా పొలం')}</p>
         {conversation.length > 0 && <div className="mb-4 max-h-64 overflow-y-auto" role="log">
           {conversation.map(({ mine, text }, index) => <p key={index} className="mb-2">
-            <strong>{mine ? t('You', 'మీరు') : 'KisanMitra'}</strong> {text}
+            <strong>{mine ? t('You', 'మీరు') : 'agrivo'}</strong> {text}
           </p>)}
         </div>}
         <div role="status" className="mb-4">

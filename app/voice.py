@@ -8,7 +8,7 @@ from . import tools
 from .db import transaction, today
 from .voice_config import AGENT_NAME, session_seconds
 
-INSTRUCTIONS = """You are KisanMitra, a farm records assistant. Reply briefly in the language
+INSTRUCTIONS = """You are agrivo, a farm records assistant. Reply briefly in the language
 of the latest user turn: English, Telugu or Hindi. Use the native script for Telugu and Hindi.
 Have a natural conversation. Answer open-ended questions, explain ideas, tell short stories
 and discuss everyday topics directly. Ask a relevant follow-up when useful. Never present a menu.

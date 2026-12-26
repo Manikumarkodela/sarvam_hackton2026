@@ -11,7 +11,7 @@ from .voice_token import router as voice_router
 from .db import transaction, temporary_storage
 from . import tools
 
-app = FastAPI(title="KisanMitra AI")
+app = FastAPI(title="agrivo")
 
 app.include_router(router)
 app.include_router(voice_router)

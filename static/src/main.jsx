@@ -104,7 +104,7 @@ function App() {
     <header>
       <div className="wrap flex items-center justify-between gap-2">
         <a href="#home" className="brand" onClick={() => navigate('home')}>
-          <span><Sprout size={27} /></span>KisanMitra <b>AI</b>
+          <img src="/agrivo.png" width="44" height="44" alt="" />agrivo
         </a>
         <nav aria-label={t('Main', 'ప్రధాన పేజీలు')}>
           {pages.map(([id, Icon, en, te]) => <button key={id} aria-current={page === id ? 'page' : undefined}
@@ -203,7 +203,7 @@ function App() {
         <Leaf size={20} />{item[lang]}{crop === i && <Check className="ml-auto" />}
       </button>)}
     </Sheet>}
-    {dialog === 'help' && <Sheet title="KisanMitra AI" close={close}>
+    {dialog === 'help' && <Sheet title="agrivo" close={close}>
       <p>{t('Tap the microphone to ask about expenses, stock or tasks. Use the keyboard if your browser cannot hear you.',
         'ఖర్చులు, నిల్వ లేదా పనుల గురించి అడగడానికి మైక్ నొక్కండి. మైక్ పని చేయకపోతే టైప్ చేయండి.')}</p>
       <p className="mt-4">{t('Confirmed fertilizer entries are saved for this farm.', 'నమోదు చేసిన ఎరువుల వివరాలు ఈ పొలానికి భద్రపరుస్తాం.')}</p>

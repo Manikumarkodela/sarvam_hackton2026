@@ -33,9 +33,17 @@ button:active { scale: .97; }
 .wrap { width: min(100% - 36px, 1160px); margin-inline: auto; }
 header { background: var(--color-paper); border-bottom: 1px solid var(--color-line); }
 header .wrap { min-height: 72px; }
-.brand { display: flex; align-items: center; font-weight: 800; font-size: 1.28rem; letter-spacing: -.045em; min-height: 48px; white-space: nowrap; }
-.brand span { display: grid; place-items: center; color: white; background: var(--color-primary); border-radius: 50%; width: 38px; height: 38px; margin-right: 8px; }
-.brand b { color: #39754d; margin-left: 4px; }
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font: 650 2rem/1.2 DM, sans-serif;
+  letter-spacing: -0.045em;
+  color: var(--color-forest);
+}
+.brand img { width: 40px; height: 40px; }
+
 .language { padding-inline: 12px; font-size: .92rem; white-space: nowrap; }
 nav {
   position: fixed;
@@ -111,8 +119,8 @@ form label input { margin-block: 6px 16px; }
 @keyframes arrive { from { opacity: 0; translate: 0 8px; } }
 @media (max-width: 500px) {
   .wave i:nth-child(-n+5) { display: none; }
-  .brand { font-size: 1.12rem; }
-  .brand span { width: 33px; height: 33px; }
+  .brand { font-size: 1.75rem; }
+  .brand img { width: 34px; height: 34px; }
   .language { padding-inline: 10px; }
   .landscape { background-position: 74% bottom; background-size: auto 57%; min-height: 330px; }
   .voice { padding-top: 18px; gap: 17px; }
@@ -124,8 +132,8 @@ form label input { margin-block: 6px 16px; }
 }
 @media (max-width: 360px) {
   .wrap { width: calc(100% - 24px); }
-  .brand { font-size: 1rem; }
-  .brand span { width: 30px; height: 30px; margin-right: 5px; }
+  .brand { font-size: 1.55rem; }
+  .brand img { width: 30px; height: 30px; }
   .language { padding-inline: 8px; font-size: .82rem; }
   .language svg { display: none; }
   .content > div:first-child > div { display: grid; }
@@ -148,7 +156,8 @@ form label input { margin-block: 6px 16px; }
   header .wrap { min-height: 80px; }
   nav { position: static; width: auto; display: flex; gap: 4px; border: 0; padding: 0; }
   nav button { flex-direction: row; gap: 8px; padding-inline: 14px; font-size: .96rem; min-height: 44px; border-radius: 24px; }
-  .brand { font-size: 1.48rem; }
+  .brand { font-size: 2.25rem; }
+  .brand img { width: 44px; height: 44px; }
   .landscape { min-height: clamp(376px, 30vw, 510px); }
   .voice { padding-top: clamp(22px, 2vw, 44px); gap: 20px; font-size: 1.1rem; }
   .mic { width: 106px; height: 106px; }

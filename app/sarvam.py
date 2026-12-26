@@ -86,7 +86,7 @@ def explicit_day(text, current):
 async def intent(query: Query):
     tool = {"type": "function", "function": {"name": "route", "description": "Only for farm records, entry decisions or agronomy advice",
                                               "parameters": Action.model_json_schema()}}
-    rules = ("You are KisanMitra, a conversational assistant. Answer everyday questions, stories, explanations "
+    rules = ("You are agrivo, a conversational assistant. Answer everyday questions, stories, explanations "
              "and follow-ups directly in the selected language in a few spoken sentences. Never require a preset question. "
              "Only call route for the user's current farm request. Never invent farm facts or claim to save anything. "
              "spend = total expenditure or cost. "

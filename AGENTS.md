@@ -2,13 +2,13 @@
 
 ## Project
 
-KisanMitra AI is a multilingual voice farm record for farmers growing any crop. The farmer speaks once, confirms, and the season record, cost, stock and next task update.
+agrivo is a multilingual voice farm record for farmers growing any crop. The farmer speaks once, confirms, and the season record, cost, stock and next task update.
 
 Keep the language and crop configurable throughout the app.
 
 ## Hackathon website
 
-Use `static/index.html` as a single mobile-friendly page for visitors and farmers. Introduce KisanMitra AI with a short example of how confirming fertilizer use updates the season record, expense and remaining stock. Put the voice controls directly below the introduction so visitors can try the same workflow farmers use.
+Use `static/index.html` as a single mobile-friendly page for visitors and farmers. Introduce agrivo with a short example of how confirming fertilizer use updates the season record, expense and remaining stock. Put the voice controls directly below the introduction so visitors can try the same workflow farmers use.
 
 Farmers interact through the phone browser’s microphone and speaker. Let them select a language and crop, tap to speak, and hear the reply in their chosen language. Show the transcript and read back proposed entries. Offer spoken or on-screen confirmation and cancellation. Show the updated record, cost and stock after a confirmed fertilizer entry.
 
