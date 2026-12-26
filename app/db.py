@@ -35,9 +35,14 @@ CREATE TABLE IF NOT EXISTS expenses (
 """
 
 
+def temporary_storage():
+    return bool(os.getenv("VERCEL"))
+
+
 @contextmanager
 def transaction(farm, crop, season):
-    path = os.getenv("KISANMITRA_DB", str(Path(__file__).resolve().parents[1] / "farm.sqlite3"))
+    directory = Path("/tmp") if temporary_storage() else Path(__file__).resolve().parents[1]
+    path = os.getenv("KISANMITRA_DB") or directory / "farm.sqlite3"
     with closing(sqlite3.connect(path, timeout=10)) as conn, conn:
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys=ON")

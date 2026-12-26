@@ -1,21 +1,24 @@
+import os
 from pathlib import Path
 from datetime import date
 from typing import Literal
 
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, FastAPI, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from .sarvam import router
 from .voice_token import router as voice_router
-from .db import transaction
+from .db import transaction, temporary_storage
 from . import tools
 
 app = FastAPI(title="KisanMitra AI")
+
 app.include_router(router)
 app.include_router(voice_router)
 
 
 @app.get("/health")
+@app.get("/api/health")
 def health():
     return {"status": "ok"}
 
@@ -31,7 +34,10 @@ ledger = APIRouter(prefix="/api/farms/{farm}/{crop}/{season}")
 
 
 @ledger.get("")
-def read_ledger(farm: str, crop: str, season: str):
+def read_ledger(farm: str, crop: str, season: str, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    if temporary_storage():
+        response.headers["X-Farm-Storage"] = "temporary"
     with transaction(farm, crop, season) as (db, scope):
         return tools.snapshot(db, scope)
 
@@ -52,5 +58,5 @@ app.include_router(ledger)
 
 
 dist = Path(__file__).resolve().parents[1] / "dist"
-if dist.is_dir():
+if not os.getenv("VERCEL") and dist.is_dir():
     app.mount("/", StaticFiles(directory=dist, html=True), name="frontend")

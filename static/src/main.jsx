@@ -32,8 +32,11 @@ function App() {
   useEffect(() => {
     const controller = new AbortController()
     fetch(url, { signal: controller.signal, cache: 'no-store' })
-      .then(r => { if (!r.ok) throw new Error(); return r.json() })
-      .then(data => setLoaded({ url, data: viewOf(data) }))
+      .then(async r => {
+        if (!r.ok) throw new Error()
+        const data = viewOf(await r.json())
+        setLoaded({ url, data, temporary: r.headers.get('X-Farm-Storage') === 'temporary' })
+      })
       .catch(() => { if (!controller.signal.aborted) setLoaded({ url, error: true }) })
     return () => controller.abort()
   }, [url, attempt])
@@ -93,7 +96,10 @@ function App() {
       </div>
     </header>
     <main>
-      {home && <Assistant {...{ lang, farm, total, url }} save={data => setLoaded({ url, data: viewOf(data) })} open={voice} setOpen={setVoice} />}
+      {loaded.temporary && <p className="wrap py-2 text-sm" role="status">
+        {t('Sample farm only. Records may reset between requests.', 'నమూనా పొలం మాత్రమే. రికార్డులు మళ్లీ మొదటికి రావచ్చు.')}
+      </p>}
+      {home && <Assistant {...{ lang, farm, total, url }} save={data => setLoaded({ ...loaded, data: viewOf(data) })} open={voice} setOpen={setVoice} />}
       <div className="wrap content">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-x-3">
