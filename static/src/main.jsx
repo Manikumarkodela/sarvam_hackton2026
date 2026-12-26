@@ -2,14 +2,15 @@ import { useEffect, useState } from 'react'
 import { ledgerUrl, viewOf } from './ledger'
 import { createRoot } from 'react-dom/client'
 import {
-  ArrowRight, BookOpen, CalendarDays, Check, ChevronDown, CircleHelp, Clock3, Mic,
-  Home, Languages, Leaf, ListChecks, Plus, Sprout, Users, Wallet,
+  ArrowRight, BookOpen, CalendarDays, Check, ChevronDown, Clock3, Mic,
+  Home, Leaf, ListChecks, Menu, Play, Plus, Sprout, Users, Wallet,
 } from 'lucide-react'
 import { Button, Sheet } from './ui'
 import { Assistant } from './Assistant'
 import { crops, dateLabel, money, sample, loadSchedule, taskOrder } from './data'
 import { EntryForm } from './EntryForm'
 import './style.css'
+import './header.css'
 
 const pages = [
   ['home', Home, 'Home', 'హోమ్'],
@@ -20,9 +21,9 @@ const pages = [
 ]
 
 function App() {
-  const [lang, setLang] = useState(0)
+  const [lang, setLang] = useState(() => Number(localStorage.getItem('agrivo.language') === 'te'))
   const [page, setPage] = useState(pages.find(([id]) => location.hash === '#' + id)?.[0] || 'home')
-  const [crop, setCrop] = useState(0)
+  const [crop, setCrop] = useState(() => Math.max(0, crops.findIndex(([name]) => name === localStorage.getItem('agrivo.crop'))))
   const [farms, setFarms] = useState({})
   const [dialog, setDialog] = useState('')
   const [filter, setFilter] = useState(false)
@@ -55,6 +56,14 @@ function App() {
   const records = filter ? farm.records?.filter(entry => entry.type === 'fertilizer') : farm.records
   const update = change => setFarms({ ...farms, [crop]: { ...farms[crop], ...change } })
   const close = () => setDialog('')
+  function selectLanguage(value) {
+    setLang(value)
+    localStorage.setItem('agrivo.language', value ? 'te' : 'en')
+  }
+  function selectCrop(value) {
+    setCrop(value)
+    localStorage.setItem('agrivo.crop', crops[value][0])
+  }
   function saveSchedule(change) {
     const updated = { ...schedule, ...change }
     try {
@@ -100,25 +109,26 @@ function App() {
   }
 
   const taskList = home ? pending.slice(0, 3) : farm.tasks
+  const links = [
+    ['how', t('How it works', 'ఎలా పనిచేస్తుంది')],
+    ['languages', t('Languages', 'భాషలు')],
+    ['why', t('Why agrivo works', 'agrivo ఎందుకు ఉపయోగకరం')],
+    ['video', t('Video', 'వీడియో')],
+  ]
+  const headerLinks = links.map(([id, label]) => <button key={id} onClick={() => setDialog(id)}>
+    {id === 'video' && <Play size={15} aria-hidden="true" />}{label}
+  </button>)
+  const title = links.find(([id]) => id === dialog)?.[1]
+  const setupLabel = t('Set up now', 'ఇప్పుడే ప్రారంభించండి')
   return <div lang={lang ? 'te' : 'en'}>
-    <header>
-      <div className="wrap flex items-center justify-between gap-2">
+    <header className="floating-header">
         <a href="#home" className="brand" onClick={() => navigate('home')}>
           <img src="/agrivo.png" width="44" height="44" alt="" />agrivo
         </a>
-        <nav aria-label={t('Main', 'ప్రధాన పేజీలు')}>
-          {pages.map(([id, Icon, en, te]) => <button key={id} aria-current={page === id ? 'page' : undefined}
-            onClick={() => navigate(id)}><Icon size={20} />{t(en, te)}</button>)}
-        </nav>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" className="language" onClick={() => setLang(1 - lang)}>
-            <Languages size={18} />{t('తెలుగు', 'English')}
-          </Button>
-          <button className="grid size-11 place-items-center rounded-full hover:bg-leaf" aria-label={t('Help', 'సహాయం')} onClick={() => setDialog('help')}>
-            <CircleHelp size={23} />
-          </button>
-        </div>
-      </div>
+        <nav className="header-links" aria-label={t('About agrivo', 'agrivo గురించి')}>{headerLinks}</nav>
+        <Button className="setup-button" onClick={() => setDialog('setup')}>{setupLabel}</Button>
+        <button className="header-menu" aria-label={t('Menu', 'మెనూ')} aria-expanded={dialog === 'menu'}
+          onClick={() => setDialog('menu')}><Menu size={22} /></button>
     </header>
     <main>
       {loaded.temporary && <p className="wrap py-2 text-sm" role="status">
@@ -128,6 +138,10 @@ function App() {
       {home && <Assistant {...{ lang, farm, total, url, extraSpend }} save={data => setLoaded({ ...loaded, data: viewOf(data) })}
         open={voice} setOpen={setVoice} reviewEntry={draft => { setVoice(false); setDialog(draft) }} />}
       <div className="wrap content">
+        <nav className="farm-nav" aria-label={t('Farm pages', 'పొలం పేజీలు')}>
+          {pages.map(([id, Icon, en, te]) => <button key={id} aria-current={page === id ? 'page' : undefined}
+            onClick={() => navigate(id)}><Icon size={20} aria-hidden="true" />{t(en, te)}</button>)}
+        </nav>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-x-3">
             <h2>{home ? t('My farm', 'నా పొలం') : pages.find(item => item[0] === page)?.[lang + 2]}</h2>
@@ -199,14 +213,53 @@ function App() {
       </div>
     </main>
     {dialog === 'crop' && <Sheet title={t('Choose crop', 'పంట ఎంచుకోండి')} close={close}>
-      {crops.map((item, i) => <button className="row w-full" key={item[0]} onClick={() => { setCrop(i); close() }}>
+      {crops.map((item, i) => <button className="row w-full" key={item[0]} onClick={() => { selectCrop(i); close() }}>
         <Leaf size={20} />{item[lang]}{crop === i && <Check className="ml-auto" />}
       </button>)}
     </Sheet>}
-    {dialog === 'help' && <Sheet title="agrivo" close={close}>
-      <p>{t('Tap the microphone to ask about expenses, stock or tasks. Use the keyboard if your browser cannot hear you.',
-        'ఖర్చులు, నిల్వ లేదా పనుల గురించి అడగడానికి మైక్ నొక్కండి. మైక్ పని చేయకపోతే టైప్ చేయండి.')}</p>
-      <p className="mt-4">{t('Confirmed fertilizer entries are saved for this farm.', 'నమోదు చేసిన ఎరువుల వివరాలు ఈ పొలానికి భద్రపరుస్తాం.')}</p>
+    {dialog === 'menu' && <Sheet title={t('Menu', 'మెనూ')} close={close}>
+      <div className="menu-links">{headerLinks}</div>
+    </Sheet>}
+    {dialog === 'languages' && <Sheet title={title} close={close}>
+      {['English', 'తెలుగు'].map((name, i) => <button key={name} className="row w-full"
+        onClick={() => { selectLanguage(i); close() }}>{name}{lang === i && <Check className="ml-auto" />}</button>)}
+      <p className="mt-4">{t('Voice mode also understands Hindi.', 'వాయిస్ మోడ్‌లో హిందీలో కూడా మాట్లాడవచ్చు.')}</p>
+    </Sheet>}
+    {dialog === 'how' && <Sheet title={title} close={close}>
+      <ol className="list-decimal space-y-3 pl-5">
+        <li>{t('Choose your crop. Tap the microphone or type a question.', 'పంటను ఎంచుకుని మైక్ నొక్కండి లేదా ప్రశ్న టైప్ చేయండి.')}</li>
+        <li>{t('Try “I used 5 kg of urea today.” Check the quantity, cost and remaining stock.', '“ఈ రోజు 5 కిలోల యూరియా వేశాను” అని చెప్పండి. పరిమాణం, ఖర్చు, మిగిలిన నిల్వను చూడండి.')}</li>
+        <li>{t('Confirm to update your farm history, expenses and stock together.', 'నిర్ధారిస్తే పొలం చరిత్ర, ఖర్చులు, నిల్వ ఒకేసారి మారతాయి.')}</li>
+      </ol>
+    </Sheet>}
+    {dialog === 'why' && <Sheet title={title} close={close}>
+      <p>{t('One entry updates three records. For example, using 5 kg of urea at ₹28 per kg adds ₹140 to expenses and reduces a 40 kg stock to 35 kg.',
+        'ఒక్క నమోదుతో మూడు వివరాలు మారతాయి. కిలోకు ₹28 చొప్పున 5 కిలోల యూరియా వాడితే ఖర్చు ₹140 పెరుగుతుంది. 40 కిలోల నిల్వ 35 కిలోలకు తగ్గుతుంది.')}</p>
+      <p className="mt-4">{t('You review the entry before saving. If stock is too low, agrivo shows how much is available.',
+        'భద్రపరిచే ముందు వివరాలు చూడవచ్చు. నిల్వ సరిపోకపోతే ఎంత ఉందో agrivo చూపిస్తుంది.')}</p>
+    </Sheet>}
+    {dialog === 'video' && <Sheet title={title} close={close}>
+      <video controls playsInline autoPlay muted className="w-full rounded-xl" src="/agrivo-demo.webm"
+        aria-label={t('Farm assistant walkthrough', 'పొలం సహాయకుడి ప్రదర్శన')} />
+    </Sheet>}
+    {dialog === 'setup' && <Sheet title={setupLabel} close={close}>
+      <form onSubmit={event => {
+        event.preventDefault()
+        const fields = new FormData(event.currentTarget)
+        selectLanguage(Number(fields.get('language')))
+        selectCrop(Number(fields.get('crop')))
+        close()
+        navigate('home')
+        setVoice(true)
+      }}>
+        <label>{t('Language', 'భాష')}<select name="language" defaultValue={lang}>
+          <option value="0">English</option><option value="1">తెలుగు</option>
+        </select></label>
+        <label>{t('Crop', 'పంట')}<select name="crop" defaultValue={crop}>
+          {crops.map(([en, te], i) => <option key={en} value={i}>{t(en, te)}</option>)}
+        </select></label>
+        <Button>{t('Open assistant', 'సహాయకుడిని తెరవండి')}</Button>
+      </form>
     </Sheet>}
     {dialog?.intent && <EntryForm draft={dialog} lang={lang} close={close} save={saveEntry} />}
     {dialog?.name && <Sheet title="Simulated" close={close}>

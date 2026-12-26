@@ -6,7 +6,7 @@ Built for the **Sarvam Year-End Hackathon 2026** (Open Initiative).
 
 ## Try the assistant
 
-The app opens in English. Select **తెలుగు** (Telugu) to switch languages. Tap the microphone to speak or the keyboard icon to type. Try asking “How much did I spend?” or “What is my next task?”
+The app opens in English. Open **Languages** to switch between English and Telugu. Use **Set up now** to choose a crop and open the assistant. Tap the microphone to speak or the keyboard icon to type. Try asking “How much did I spend?” or “What is my next task?”
 
 The prototype uses sample records in the current browser tab. Reloading the page resets all changes.
 

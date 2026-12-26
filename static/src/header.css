@@ -1,0 +1,76 @@
+html { scroll-padding-top: 88px; }
+
+.floating-header {
+  position: sticky;
+  top: 10px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: min(100% - 24px, 1080px);
+  margin: 12px auto;
+  padding: 8px 10px 8px 16px;
+  border: 1px solid var(--color-line);
+  border-radius: 38px;
+  background: white;
+  box-shadow: 0 6px 22px rgb(20 55 33 / 10%);
+}
+
+.floating-header .brand {
+  font-size: clamp(1.35rem, 6vw, 2rem);
+  gap: 4px;
+}
+.floating-header .brand img { width: 32px; height: 32px; }
+.floating-header .setup-button { padding-inline: 14px; white-space: nowrap; font-size: .9rem; }
+.header-menu { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; }
+.floating-header .header-links { display: none; }
+.header-links button, .menu-links button {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 1rem;
+  font-weight: 550;
+  color: var(--color-forest);
+  border-radius: 22px;
+}
+.menu-links button { width: 100%; min-height: 50px; }
+.menu-links button:hover, .header-menu:hover { background: var(--color-leaf); }
+
+.sheet form select {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 12px;
+  margin: 6px 0 16px;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  background: var(--color-paper);
+}
+
+@media (min-width: 920px) {
+  .floating-header { padding: 10px 14px 10px 22px; }
+  .floating-header .brand img { width: 40px; height: 40px; }
+  .floating-header .header-links {
+    display: flex;
+    position: static;
+    width: auto;
+    background: transparent;
+    border: none;
+    padding: 0;
+  }
+  .floating-header .setup-button { padding-inline: 22px; font-size: 1rem; }
+  .header-menu { display: none; }
+}
+
+@media (min-width: 1000px) {
+  .farm-nav { margin-bottom: 24px; border-bottom: 1px solid var(--color-line); padding-bottom: 12px; }
+}
+
+@media (max-width: 360px) {
+  .floating-header { padding-left: 10px; gap: 4px; }
+  .floating-header .setup-button { padding-inline: 10px; }
+}
