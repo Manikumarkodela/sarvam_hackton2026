@@ -64,7 +64,7 @@ Install Python 3.12 and Node.js 22. Open PowerShell in the project folder and ru
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements-worker.txt
 npm ci
 npm run build
 ```
