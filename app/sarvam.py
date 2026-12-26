@@ -45,9 +45,15 @@ class Message(BaseModel):
     language: Language
 
 
+class Turn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=1500)
+
+
 class Query(Message):
     pending: bool = False
     awaiting_quantity: bool = False
+    history: list[Turn] = Field(default_factory=list, max_length=8)
 
 
 class Action(BaseModel):
@@ -57,22 +63,31 @@ class Action(BaseModel):
 
 @router.post("/intent")
 async def intent(query: Query):
-    tool = {"type": "function", "function": {"name": "route", "description": "Select a farm record action",
+    tool = {"type": "function", "function": {"name": "route", "description": "Only for farm records, entry decisions or agronomy advice",
                                               "parameters": Action.model_json_schema()}}
-    rules = ("Classify the user's farm request. spend = total expenditure or cost (e.g. How much did I spend?, నా ఖర్చు ఎంత?). "
+    rules = ("You are KisanMitra, a conversational assistant. Answer everyday questions, stories, explanations "
+             "and follow-ups directly in the selected language in a few spoken sentences. Never require a preset question. "
+             "Only call route for the user's current farm request. Never invent farm facts or claim to save anything. "
+             "spend = total expenditure or cost. "
              "history = list past farm activities, not a spending total. stock = remaining inventory. "
              "task = next scheduled work. log = propose recording urea use. "
-             "Only use stock/log for urea or generic stock. Use unknown for other items. "
+             "Only use stock/log for urea or generic stock. For other items explain the limitation directly. "
              "For fertilizer dose or agronomy questions use advice. For log, supply kg_today only for an "
              "explicit whole kg amount applied today. If asked for today's kg, accept a bare quantity. "
              "Choose confirm only for explicit unconditional agreement to the pending entry. "
              "For negation choose cancel. Never guess fields.")
-    data = await call("v2/chat/completions", json={"model": "sarvam-105b", "tools": [tool],
-        "tool_choice": {"type": "function", "function": {"name": "route"}},
-        "messages": [{"role": "system", "content": rules + f" Pending={query.pending}. Asked for today's kg={query.awaiting_quantity}. Language={query.language}."},
-                     {"role": "user", "content": query.text}]})
+    deciding = query.pending or query.awaiting_quantity
+    choice = {"type": "function", "function": {"name": "route"}} if deciding else "auto"
+    messages = [{"role": "system", "content": rules + f" Pending={query.pending}. Asked for today's kg={query.awaiting_quantity}. Language={query.language}."}]
+    messages.extend(turn.model_dump() for turn in query.history)
+    messages.append({"role": "user", "content": query.text})
+    data = await call("v2/chat/completions", json={"model": "sarvam-105b-conversations", "tools": [tool],
+        "tool_choice": choice, "messages": messages, "max_tokens": 350})
     try:
-        function = data["choices"][0]["message"]["tool_calls"][0]["function"]
+        message = data["choices"][0]["message"]
+        if not message.get("tool_calls") and not deciding:
+            return {"intent": "conversation", "reply": Message(text=message["content"], language=query.language).text}
+        function = message["tool_calls"][0]["function"]
         if function["name"] != "route":
             raise ValueError()
         return Action.model_validate(json.loads(function["arguments"]))

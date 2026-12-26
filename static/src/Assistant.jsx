@@ -31,6 +31,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
   const [manual, setManual] = useState(false)
   const [voiceState, setVoiceState] = useState('')
   const [conversation, setConversation] = useState([])
+  const turns = useRef([])
   const voice = useRef(null)
   const request = useRef(null)
   const t = (en, te) => lang ? te : en
@@ -70,6 +71,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
   async function close() {
     voice.current?.()
     setConversation([])
+    turns.current = []
     if (proposal) {
       try {
         const r = await fetch(url + '/proposals/' + proposal.id + '/cancel', { method: 'POST' })
@@ -153,7 +155,9 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
     setBusy(true)
     setWarning('')
     try {
-      const action = await remote('intent', { text: input, language, pending: !!proposal, awaiting_quantity: !!quantity }, controller.signal)
+      const action = await remote('intent', {
+        text: input, language, pending: !!proposal, awaiting_quantity: !!quantity, history: turns.current,
+      }, controller.signal)
       if (proposal) {
         if (action.intent === 'confirm') await confirm()
         else if (action.intent === 'cancel') await close()
@@ -170,7 +174,9 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
           history: farm.records.slice(0, 2).map(r => r.title[lang] + ' ' + r.detail[lang]).join('. '),
           advice: t('Please ask an agriculture officer.', 'వ్యవసాయ అధికారిని అడగండి.'),
         }
-        answer(replies[action.intent] || t('Try one of the questions below.', 'కింద ఉన్న ప్రశ్నల్లో ఒకటి అడగండి.'))
+        const message = action.reply || replies[action.intent] || t('Could you say that another way?', 'మరో విధంగా చెప్పగలరా?')
+        turns.current = [...turns.current, { role: 'user', content: input }, { role: 'assistant', content: message }].slice(-8)
+        answer(message)
       }
     } catch {
       if (!controller.signal.aborted) setReply(t('Could not reach the assistant. Please retry.', 'సహాయకుడు అందుబాటులో లేరు. మళ్లీ ప్రయత్నించండి.'))
@@ -319,7 +325,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
     }
   }
 
-  const label = t('Tap to speak', 'మాట్లాడటానికి నొక్కండి')
+  const label = t('Ask once', 'ఒక ప్రశ్న అడగండి')
   const states = {
     connecting: t('Connecting…', 'కనెక్ట్ అవుతోంది…'),
     listening: t('Listening…', 'వింటున్నాను…'),
@@ -338,11 +344,10 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
                 <i key={index} style={{ height }} />)}
             </div>
           ))}
-          <button className={`mic ${listening ? 'listening' : ''}`} aria-label={label} onClick={listen}><Mic strokeWidth={1.8} /></button>
+          <button className={`mic ${voiceState ? 'listening' : ''}`} aria-label={voiceLabel} onClick={conversationMode}><Mic strokeWidth={1.8} /></button>
         </div>
         <div className="prompt flex items-center justify-center gap-1">
-          <button className="min-h-11 font-semibold" onClick={conversationMode}>{voiceLabel}</button>
-          <button className="min-h-11 font-semibold" onClick={listen}>{label}</button>
+          <button className="min-h-11 font-semibold" onClick={conversationMode}>{t('Start a conversation', 'సంభాషణ ప్రారంభించండి')}</button>
           <button aria-label={t('Type a question', 'ప్రశ్న టైప్ చేయండి')} className="grid size-11 place-items-center rounded-full hover:bg-white/50" onClick={() => setOpen(true)}>
             <Keyboard size={20} />
           </button>
@@ -377,12 +382,15 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen }) {
             event.preventDefault()
             ask(event.currentTarget.elements.query.value)
           }}>
-            <input disabled={busy || listening} name="query" required aria-label={question} placeholder={question} />
+            <input disabled={busy || listening} name="query" required maxLength={1500} aria-label={question} placeholder={question} />
             <Button disabled={busy || listening}>{t('Ask', 'అడగండి')}</Button>
           </form>
-          <div className="mt-3 grid gap-2">
+          <details className="mt-3">
+            <summary className="cursor-pointer">{t('Example questions', 'ఉదాహరణ ప్రశ్నలు')}</summary>
+            <div className="mt-3 grid gap-2">
             {prompts.map(prompt => <Button disabled={busy || listening} key={prompt[0]} variant="outline" onClick={() => ask(prompt[lang])}>{prompt[lang]}</Button>)}
-          </div>
+            </div>
+          </details>
         </>}
         <label className="mt-4 flex items-center gap-2">
           <input type="checkbox" checked={manual} disabled={busy || listening} onChange={event => setManual(event.target.checked)} />

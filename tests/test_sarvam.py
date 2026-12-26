@@ -84,6 +84,20 @@ def test_stream_error(monkeypatch, drop):
         assert socket.receive_json() == {"error": "failed" if drop else "rate"}
 
 
+def test_conversation_followup_and_pending_confirmation(monkeypatch):
+    service = AsyncMock(return_value={"choices": [{"message": {"content": "A fox found a flute."}}]})
+    monkeypatch.setattr(sarvam, "call", service)
+    history = [{"role": "user", "content": "Tell me a story."}, {"role": "assistant", "content": "Once upon a time..."}]
+    body = {"text": "What happened next?", "language": "en-IN", "history": history}
+    with TestClient(app) as client:
+        result = client.post("/api/assistant/intent", json=body)
+        assert result.json() == {"intent": "conversation", "reply": "A fox found a flute."}
+        payload = service.await_args.kwargs["json"]
+        assert payload["tool_choice"] == "auto"
+        assert payload["messages"][1:3] == history
+        assert client.post("/api/assistant/intent", json={**body, "pending": True}).status_code == 502
+
+
 def test_assistant_routes(monkeypatch):
     service = AsyncMock(side_effect=[
         {"transcript": "నా ఖర్చు ఎంత?"},
