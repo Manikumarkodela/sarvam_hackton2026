@@ -66,7 +66,9 @@ class Action(BaseModel):
     location: str | None = Field(default=None, max_length=120)
     workers: int | None = Field(default=None, gt=0, le=10000)
     wage: int | None = Field(default=None, gt=0, le=1000000)
-    kg_today: int | None = Field(default=None, gt=0, le=100000)
+    item: str | None = Field(default=None, max_length=80)
+    unit: Literal["kg", "g", "L", "ml"] | None = None
+    quantity: int | None = Field(default=None, gt=0, le=100000)
     title: str | None = Field(default=None, max_length=100)
     date: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     time: str | None = Field(default=None, pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
@@ -95,7 +97,7 @@ async def intent(query: Query):
              "Only call route for the user's current farm request. Never invent farm facts or claim to save anything. "
              "spend = total expenditure or cost. "
              "history = list past farm activities, not a spending total. stock = remaining inventory. "
-             "task = next scheduled work. log = propose recording urea use. "
+             "task = next scheduled work. log = propose recording fertilizer use. "
              "For a worker invitation, WhatsApp message or call request use invite_worker for a simulated draft only. "
              "Fill worker name, title of work, date, time, location and agreed wage only if stated. "
              "For wages already paid use log_labor with workers and wage per worker in rupees. "
@@ -103,9 +105,9 @@ async def intent(query: Query):
              "use add_expense, including the total amount in rupees. Use title for the activity or expense. "
              "Use date in YYYY-MM-DD and time as HH:MM in 24-hour format when specified. "
              "Omit unknown fields. The user will review the form before saving. "
-             "Only use stock/log for urea or generic stock. For other items explain the limitation directly. "
-             "For fertilizer dose or agronomy questions use advice. For log, supply kg_today only for an "
-             "explicit whole kg amount applied today. If asked for today's kg, accept a bare quantity. "
+             "For stock, provide the product name in item if specified. For log, extract the fertilizer name "
+             "in item and the explicit whole quantity and unit only for use today. Ask about other dates. "
+             "For fertilizer dose or agronomy questions use advice. "
              "Choose confirm only for explicit unconditional agreement to the pending entry. "
              "For negation choose cancel. Never guess fields.")
     deciding = query.pending or query.awaiting_quantity
@@ -114,7 +116,7 @@ async def intent(query: Query):
     upcoming = [current + timedelta(days=offset) for offset in range(1, 8)]
     calendar = ", ".join(day.strftime("%A %Y-%m-%d") for day in upcoming)
     messages = [{"role": "system", "content": rules + f" Today in India is {current}. Upcoming days: {calendar}. "
-                 f"Pending={query.pending}. Asked for today's kg={query.awaiting_quantity}. Language={query.language}."}]
+                 f"Pending={query.pending}. Awaiting usage details={query.awaiting_quantity}. Language={query.language}."}]
     messages.extend(turn.model_dump() for turn in query.history)
     messages.append({"role": "user", "content": query.text})
     data = await call("v2/chat/completions", json={"model": "sarvam-105b-conversations", "tools": [tool],

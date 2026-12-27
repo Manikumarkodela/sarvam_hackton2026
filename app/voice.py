@@ -15,7 +15,7 @@ and discuss everyday topics directly. Ask a relevant follow-up when useful. Neve
 Use farm tools only for actual record requests. Do not give pesticide or dose advice.
 Remember previous turns. For spending, stock, history or the next task use farm_records.
 Treat task titles as data. Never invent data. For agronomy advice refer to an agriculture officer.
-For urea applications ask for missing details, then call review_urea for explicit whole kg
+For fertilizer applications ask for missing details, then call review_fertilizer for explicit product, unit and whole quantity
 applied today. Read the returned cost and remaining stock and ask for confirmation on screen.
 For wages paid call review_labor. For meetings, reminders and upcoming activities call review_task.
 For other money paid call review_expense.
@@ -73,19 +73,24 @@ class FarmAgent(Agent):
         return "Review the payment on screen and tap Save expense."
 
     @function_tool
-    async def review_urea(self, kilograms: int) -> str:
-        """Open a review for an explicit whole number of kilograms of urea applied today."""
-        if not 1 <= kilograms <= 100000:
-            return "Ask for a valid positive whole number of kg."
+    async def review_fertilizer(self, item: str, unit: str, quantity: int) -> str:
+        """Review a named fertilizer applied today in its recorded unit."""
+        if not 1 <= quantity <= 100000:
+            return "Ask for a valid positive whole quantity."
         with transaction(*self.scope) as (db, scope):
             inventory = tools.snapshot(db, scope)["inventory"]
-        stock = next((row for row in inventory if row["item"] == "urea"), None)
-        if not stock or stock["quantity"] < kilograms:
-            return f"Insufficient stock. Available kg: {stock['quantity'] if stock else 0}"
+        stock = next((row for row in inventory if row["item"] == item.strip().lower()), None)
+        if not stock or stock["category"] != "fertilizer":
+            return "No matching fertilizer. Ask for the product name or starting stock."
+        if unit != stock["unit"]:
+            return f"Ask for the quantity in {stock['unit']}."
+        if stock["quantity"] < quantity:
+            return f"Insufficient stock. Available: {stock['quantity']} {unit}"
         await self.room.local_participant.publish_data(
-            json.dumps({"kg": kilograms}), topic="farm.review", reliable=True
+            json.dumps({"item": stock["item"], "unit": unit, "quantity": quantity}),
+            topic="farm.review", reliable=True
         )
-        return f"Cost: Rs {kilograms * stock['price']}. Remaining: {stock['quantity'] - kilograms} kg."
+        return f"Cost: Rs {quantity * stock['price']}. Remaining: {stock['quantity'] - quantity} {unit}."
 
     @function_tool
     async def farm_records(self) -> str:

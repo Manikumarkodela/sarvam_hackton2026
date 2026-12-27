@@ -56,10 +56,10 @@ export function startVoice({ url, nextTask, extraSpend, status, transcript, revi
       reviewEntry(entry)
       return
     }
-    const { kg } = entry
-    if (Number.isSafeInteger(kg) && kg > 0 && kg <= 100000) {
+    const { quantity } = entry
+    if (Number.isSafeInteger(quantity) && quantity > 0 && quantity <= 100000) {
       stop()
-      review(kg)
+      review(entry)
     }
   })
 

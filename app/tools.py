@@ -8,7 +8,8 @@ from .db import today
 
 def snapshot(db, scope):
     inventory = [dict(row) for row in db.execute(
-        "SELECT item,quantity,unit,price FROM inventory WHERE scope=? ORDER BY item", (scope,))]
+        "SELECT item,quantity,unit,price,coalesce(category,'fertilizer') AS category "
+        "FROM inventory LEFT JOIN stock_categories USING(scope,item) WHERE scope=? ORDER BY item", (scope,))]
     history = [dict(row) for row in db.execute("""
         SELECT a.id,date,type,item,quantity,unit,amount AS cost
         FROM activities a JOIN expenses e ON a.id=e.activity WHERE scope=?
@@ -16,18 +17,21 @@ def snapshot(db, scope):
     return {"inventory": inventory, "history": history, "expenses": sum(row["cost"] for row in history)}
 
 
-def opening_stock(db, scope, quantity, price):
+def opening_stock(db, scope, quantity, price, item, category, unit):
+    if item == "labor":
+        raise HTTPException(422, "Reserved product name.")
     inserted = db.execute(
-        "INSERT OR IGNORE INTO inventory(scope,item,quantity,unit,price) VALUES(?, 'urea', ?, 'kg', ?)",
-        (scope, quantity, price),
+        "INSERT OR IGNORE INTO inventory(scope,item,quantity,unit,price) VALUES(?,?,?,?,?)",
+        (scope, item, quantity, unit, price),
     )
     if not inserted.rowcount:
         raise HTTPException(409, "Opening stock already recorded.")
+    db.execute("INSERT INTO stock_categories VALUES(?,?,?)", (scope, item, category))
     return snapshot(db, scope)
 
 
 def available(db, scope, item, quantity):
-    row = db.execute("SELECT * FROM inventory WHERE scope=? AND item=?", (scope,item)).fetchone()
+    row = db.execute("SELECT inventory.*,coalesce(category,'fertilizer') AS category FROM inventory LEFT JOIN stock_categories USING(scope,item) WHERE scope=? AND item=?", (scope,item)).fetchone()
     if not row or quantity > row["quantity"]:
         raise HTTPException(409, {"reason": "stock", "available": row["quantity"] if row else 0})
     return row
@@ -37,6 +41,8 @@ def preview(db, scope, item, quantity, entry_date):
     if item == "labor":
         raise HTTPException(422, "Use the labor preview for wages.")
     row = available(db, scope, item, quantity)
+    if row["category"] != "fertilizer":
+        raise HTTPException(422, "Only fertilizer applications can be recorded here.")
     when = today() if entry_date == "today" else date.fromisoformat(entry_date)
     token = uuid4().hex
     db.execute("INSERT INTO proposals VALUES(?,?,?,?,?,?,'pending')",

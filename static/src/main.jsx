@@ -11,7 +11,7 @@ import { crops, dateLabel, money, loadSchedule, taskOrder, taskDate } from './da
 import { Invitation, replies } from './Invitation'
 import { EntryForm } from './EntryForm'
 import { Landing } from './Landing'
-import { OpeningStock } from './OpeningStock'
+import { OpeningStock, categories } from './OpeningStock'
 import './style.css'
 import './header.css'
 
@@ -62,6 +62,8 @@ function App() {
   farm.records = [...schedule.expenses, ...(farm.records || [])].sort((a, b) => b.date.localeCompare(a.date))
   const t = (en, te) => lang ? te : en
   const home = page === 'home'
+  const profileKey = 'agrivo.profile:' + crops[crop][0]
+  const profile = JSON.parse(localStorage.getItem(profileKey) || '{}')
   const configured = !!localStorage.getItem('agrivo.crop')
   const total = Math.round((farm.total + extraSpend) * 100) / 100
   const pending = farm.tasks.filter(task => !task.done)
@@ -118,6 +120,7 @@ function App() {
     saveSchedule({ tasks: schedule.tasks.map(item => item === task ? { ...task, invitations } : item) })
   }
   function navigate(id, fertilizer = false) {
+    close()
     setVoice(false)
     setFilter(fertilizer)
     setPage(id)
@@ -178,17 +181,23 @@ function App() {
         <h1>{pages.find(item => item[0] === page)?.[lang + 2]}</h1>
         {cropButton}
         <Button variant="outline" onClick={() => setDialog('setup')}>{t('Settings', 'సెట్టింగులు')}</Button>
+        {home && profile.farm && <strong className="w-full">{profile.farm} · {profile.area} {profile.areaUnit}</strong>}
       </div>
       {home && <Assistant {...{ lang, farm, total, url, extraSpend }} save={saveLedger}
         open={voice} setOpen={setVoice} reviewEntry={draft => { setVoice(false); setDialog(draft) }} />}
       <div className="wrap content">
         {home && <div className="summaries">
           {summary(Wallet, t('Expenses', 'ఖర్చులు'), money(total), 'expenses', 'gold')}
-          {summary(Sprout, t('Urea stock', 'యూరియా నిల్వ'), farm.stock + ' kg', 'memory', 'green', true)}
+          <button className="summary" onClick={() => setDialog('inventory')}>
+            <span className="symbol green"><Sprout /></span>
+            <span><span className="block text-muted">{t('Farm stock', 'పొలం నిల్వ')}</span>
+              <strong>{farm.inventory.length} {t('products', 'ఉత్పత్తులు')}</strong></span>
+            <ArrowRight className="ml-auto text-muted" size={19} />
+          </button>
           {summary(CalendarDays, t('Tasks', 'పనులు'), pending.length, 'tasks', 'clay')}
         </div>}
         {(home || page === 'tasks' || page === 'expenses') && <div className="quick-add">
-          {home && farm.price == null && <Button variant="outline" onClick={() => setDialog('stock')}>
+          {home && <Button variant="outline" onClick={() => setDialog('stock')}>
             <Plus size={18} />{t('Add starting stock', 'ప్రారంభ నిల్వ జోడించండి')}
           </Button>}
           {page !== 'expenses' && <Button variant="outline" onClick={() => setDialog({ intent: 'add_task' })}>
@@ -272,12 +281,29 @@ function App() {
       </button>)}
     </Sheet>}
     {dialog === 'menu' && <Sheet title={t('Menu', 'మెనూ')} close={close}>
-      <div className="menu-links">{headerLinks}</div>
+      <div className="menu-links">{headerLinks}
+        <button onClick={() => setDialog('video')}>{t('Video', 'వీడియో')}</button>
+        <button onClick={() => configured ? navigate('home') : setDialog('setup')}>{t('My farm', 'నా పొలం')}</button>
+      </div>
+    </Sheet>}
+    {dialog === 'video' && <Sheet title={t('Video', 'వీడియో')} close={close}>
+      <video controls playsInline preload="metadata" className="w-full" src="/agrivo-demo.webm" />
+    </Sheet>}
+    {dialog === 'inventory' && <Sheet title={t('Farm stock', 'పొలం నిల్వ')} close={close}>
+      {Object.entries(categories).map(([id, label]) => <section key={id}>
+        <h2>{t(...label)}</h2>
+        {farm.inventory.filter(row => row.category === id).map(row => <div className="row" key={row.item}>
+          <strong>{row.item}</strong><span>{row.quantity} {row.unit} · {money(row.price)}/{row.unit}</span>
+        </div>)}
+      </section>)}
+      <Button onClick={() => setDialog('stock')}>{t('Add starting stock', 'ప్రారంభ నిల్వ జోడించండి')}</Button>
     </Sheet>}
     {dialog === 'setup' && <Sheet title={url ? t('Farm settings', 'పొలం సెట్టింగులు') : setupLabel} close={close}>
       <form onSubmit={event => {
         event.preventDefault()
         const fields = new FormData(event.currentTarget)
+        const selected = Number(fields.get('crop'))
+        localStorage.setItem('agrivo.profile:' + crops[selected][0], JSON.stringify(Object.fromEntries(fields)))
         selectLanguage(Number(fields.get('language')))
         selectCrop(Number(fields.get('crop')))
         close()
@@ -287,10 +313,24 @@ function App() {
           <option value="" disabled>{t("Choose a language", "భాష ఎంచుకోండి")}</option>
           <option value="0">English</option><option value="1">తెలుగు</option>
         </select></label>
+        <label>{t('Farmer name', 'రైతు పేరు')}<input name="name" autoComplete="name" required pattern=".*\S.*" maxLength="80" defaultValue={profile.name} /></label>
+        <label>{t('Phone number', 'ఫోన్ నంబర్')}<input name="phone" type="tel" autoComplete="tel" required pattern="(\+91[ ]?)?[6-9][0-9]{9}" placeholder="9876543210" defaultValue={profile.phone} /></label>
+        <label>{t('Email (optional)', 'ఈమెయిల్ (ఐచ్ఛికం)')}<input name="email" type="email" autoComplete="email" defaultValue={profile.email} /></label>
         <label>{t('Crop', 'పంట')}<select name="crop" required defaultValue={url ? crop : ""}>
           <option value="" disabled>{t("Choose a crop", "పంట ఎంచుకోండి")}</option>
           {crops.map(([en, te], i) => <option key={en} value={i}>{t(en, te)}</option>)}
         </select></label>
+        <label>{t('Farm or field name', 'పొలం పేరు')}<input name="farm" required pattern=".*\S.*" maxLength="80" defaultValue={profile.farm} /></label>
+        <label>{t('Village or town', 'గ్రామం లేదా పట్టణం')}<input name="village" maxLength="80" defaultValue={profile.village} /></label>
+        <label>{t('Land area', 'భూమి విస్తీర్ణం')}<input name="area" type="number" min="0.01" step="any" required defaultValue={profile.area} /></label>
+        <label>{t('Area unit', 'విస్తీర్ణం యూనిట్')}<select name="areaUnit" required defaultValue={profile.areaUnit || ''}>
+          <option disabled value="">{t('Choose unit', 'యూనిట్ ఎంచుకోండి')}</option>
+          <option value="acres">{t('Acres', 'ఎకరాలు')}</option>
+          <option value="hectares">{t('Hectares', 'హెక్టార్లు')}</option>
+          <option value="guntas">{t('Guntas', 'గుంటలు')}</option>
+        </select></label>
+        <label>{t('Sowing date (optional)', 'విత్తిన తేదీ (ఐచ్ఛికం)')}<input type="date" name="sown" defaultValue={profile.sown} /></label>
+        <p>{t('Farm details are saved on this browser.', 'పొలం వివరాలు ఈ బ్రౌజర్‌లో భద్రపరుస్తాం.')}</p>
         <Button>{t('Continue', 'కొనసాగించండి')}</Button>
       </form>
     </Sheet>}

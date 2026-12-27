@@ -19,6 +19,10 @@ CREATE TABLE IF NOT EXISTS inventory (
     scope INTEGER REFERENCES scopes, item TEXT NOT NULL, quantity INTEGER NOT NULL CHECK(quantity>=0),
     unit TEXT NOT NULL, price INTEGER NOT NULL CHECK(price>0), PRIMARY KEY(scope,item)
 );
+CREATE TABLE IF NOT EXISTS stock_categories (
+    scope INTEGER, item TEXT, category TEXT NOT NULL, PRIMARY KEY(scope,item),
+    FOREIGN KEY(scope,item) REFERENCES inventory(scope,item)
+);
 CREATE TABLE IF NOT EXISTS proposals (
     id TEXT PRIMARY KEY, scope INTEGER NOT NULL REFERENCES scopes, date TEXT NOT NULL,
     item TEXT NOT NULL, quantity INTEGER NOT NULL CHECK(quantity>0), price INTEGER NOT NULL,

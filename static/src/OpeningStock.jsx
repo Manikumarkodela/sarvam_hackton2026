@@ -2,6 +2,13 @@ import { useState } from 'react'
 import { Button, Sheet } from './ui'
 import { money } from './data'
 
+export const categories = {
+  fertilizer: ['Fertilizer', 'ఎరువులు'],
+  pesticide: ['Pesticide', 'పురుగుమందులు'],
+  herbicide: ['Herbicide', 'కలుపుమందులు'],
+  fungicide: ['Fungicide', 'శిలీంద్రనాశకాలు'],
+}
+
 export function OpeningStock({ t, url, close, save }) {
   const [entry, setEntry] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -21,21 +28,33 @@ export function OpeningStock({ t, url, close, save }) {
       setBusy(false)
     }
   }
-  const quantity = t('Urea stock (kg)', 'యూరియా నిల్వ (కిలోలు)')
-  const price = t('Price per kg (₹)', 'కిలో ధర (₹)')
+  const [unit, setUnit] = useState('')
+  const quantity = t('Quantity', 'పరిమాణం') + ' (' + unit + ')'
+  const price = t('Price per unit', 'యూనిట్ ధర') + ' (₹/' + unit + ')'
   return <Sheet title={t('Starting stock', 'ప్రారంభ నిల్వ')} close={close}>
     {entry ? <dl className="review-details">
+      <div><dt>{t(...categories[entry.category])}</dt><dd>{entry.item}</dd></div>
       <div><dt>{quantity}</dt><dd>{entry.quantity}</dd></div>
       <div><dt>{price}</dt><dd>{money(entry.price)}</dd></div>
     </dl> : <form id="opening-stock" onSubmit={event => {
       event.preventDefault()
       const fields = new FormData(event.currentTarget)
-      setEntry({ quantity: Number(fields.get('quantity')), price: Number(fields.get('price')) })
+      setEntry({ item: fields.get('item').trim(), category: fields.get('category'), unit,
+        quantity: Number(fields.get('quantity')), price: Number(fields.get('price')) })
     }}>
+      <label>{t('Category', 'వర్గం')}<select required name="category" defaultValue="">
+        <option disabled value="">{t('Choose category', 'వర్గం ఎంచుకోండి')}</option>
+        {Object.entries(categories).map(([id, label]) => <option key={id} value={id}>{t(...label)}</option>)}
+      </select></label>
+      <label>{t('Product name', 'ఉత్పత్తి పేరు')}<input name="item" required maxLength="80" pattern=".*\S.*" placeholder="DAP, Urea, …" /></label>
+      <label>{t('Unit', 'యూనిట్')}<select required value={unit} onChange={e => setUnit(e.target.value)}>
+        <option disabled value="">{t('Choose unit', 'యూనిట్ ఎంచుకోండి')}</option>
+        {['kg', 'g', 'L', 'ml'].map(value => <option key={value}>{value}</option>)}
+      </select></label>
       <label>{quantity}<input type="number" name="quantity" required min="1" max="100000" /></label>
       <label>{price}<input type="number" name="price" required min="1" max="1000000" /></label>
     </form>}
-    {error && <p role="alert">{t('Could not save. Reload your farm and check stock.', 'నిల్వను మళ్లీ తనిఖీ చేయండి.')}</p>}
+    {error && <p role="alert">{t('Could not save. Check for a duplicate product or reload your farm.', 'నిల్వను మళ్లీ తనిఖీ చేయండి.')}</p>}
     <div className="review-actions">
       {entry ? <Button disabled={busy} onClick={confirm}>{t('Confirm', 'నిర్ధారించండి')}</Button> :
         <Button type="submit" form="opening-stock">{t('Review', 'తనిఖీ చేయండి')}</Button>}

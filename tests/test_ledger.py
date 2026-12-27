@@ -44,7 +44,7 @@ def test_blank_farm_and_opening_stock(api):
     async def check():
         path = BASE.replace("test-farm", "new-farm")
         assert (await api("GET", path)).json() == {"inventory": [], "history": [], "expenses": 0}
-        stock = {"quantity": 40, "price": 28}
+        stock = {"category": "fertilizer", "item": "urea", "unit": "kg", "quantity": 40, "price": 28}
         result = await api("POST", path + "/opening-stock", json=stock)
         assert result.json()["expenses"] == 0
         assert result.json()["inventory"][0]["quantity"] == 40
@@ -151,4 +151,20 @@ def test_expense_failure_rolls_back_activity_and_stock(api, tmp_path):
         with pytest.raises(sqlite3.IntegrityError):
             await api("POST", decision(p, "confirm"))
         assert (await api("GET")).json() == initial
+    asyncio.run(check())
+
+def test_separate_products(api):
+    async def check():
+        for name, category, unit in [("DAP", "fertilizer", "kg"), ("Weed control", "herbicide", "L")]:
+            result = await api("POST", BASE + "/opening-stock", json={
+                "item": name, "category": category, "unit": unit, "quantity": 10, "price": 50
+            })
+            assert result.status_code == 200
+        assert (await proposal(api, item="weed control")).status_code == 422
+        draft = await proposal(api, item="DAP")
+        saved = (await api("POST", decision(draft, "confirm"))).json()
+        assert saved["expenses"] == 5780
+        assert {row["item"]: row["quantity"] for row in saved["inventory"]} == {
+            "urea": 40, "dap": 5, "weed control": 10
+        }
     asyncio.run(check())

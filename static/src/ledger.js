@@ -18,12 +18,11 @@ const titles = {
 }
 
 export function viewOf(ledger) {
-  const urea = ledger.inventory.find(row => row.item === 'urea')
   return {
-    stock: urea?.quantity ?? 0, price: urea?.price, total: ledger.expenses,
+    inventory: ledger.inventory, total: ledger.expenses,
     records: ledger.history.map(row => ({
       ...row, title: titles[row.item] || [row.item, row.item],
-      detail: [row.quantity + ' ' + row.unit, row.quantity + (row.unit === 'kg' ? ' కిలోలు' : ' మంది కూలీలు')],
+      detail: [row.quantity + ' ' + row.unit, row.quantity + (row.unit === 'workers' ? ' మంది కూలీలు' : ' ' + row.unit)],
     })),
   }
 }

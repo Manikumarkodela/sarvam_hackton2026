@@ -34,6 +34,9 @@ ledger = APIRouter(prefix="/api/farms/{farm}/{crop}/{season}")
 
 
 class OpeningStock(BaseModel):
+    item: str = Field(min_length=1, max_length=80, pattern=r"\S")
+    category: Literal["fertilizer", "pesticide", "herbicide", "fungicide"]
+    unit: Literal["kg", "g", "L", "ml"]
     model_config = {"extra": "forbid"}
     quantity: int = Field(strict=True, gt=0, le=100000)
     price: int = Field(strict=True, gt=0, le=1000000)
@@ -42,7 +45,7 @@ class OpeningStock(BaseModel):
 @ledger.post("/opening-stock")
 def opening_stock(farm: str, crop: str, season: str, entry: OpeningStock):
     with transaction(farm, crop, season) as (db, scope):
-        return tools.opening_stock(db, scope, entry.quantity, entry.price)
+        return tools.opening_stock(db, scope, entry.quantity, entry.price, entry.item.strip().lower(), entry.category, entry.unit)
 
 
 @ledger.get("")
@@ -57,7 +60,7 @@ def read_ledger(farm: str, crop: str, season: str, response: Response):
 @ledger.post("/preview")
 def preview(farm: str, crop: str, season: str, entry: FertilizerPreview):
     with transaction(farm, crop, season) as (db, scope):
-        return tools.preview(db, scope, entry.item.lower(), entry.quantity, str(entry.entry_date))
+        return tools.preview(db, scope, entry.item.strip().lower(), entry.quantity, str(entry.entry_date))
 
 
 class LaborPreview(BaseModel):
