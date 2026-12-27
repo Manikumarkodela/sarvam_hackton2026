@@ -1,18 +1,14 @@
 .floating-header {
   position: sticky;
-  top: 10px;
+  top: 0;
   z-index: 20;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  width: min(100% - 24px, 1080px);
-  margin: 12px auto;
-  padding: 8px 10px 8px 16px;
-  border: 1px solid var(--color-line);
-  border-radius: 38px;
+  padding: 14px max(16px, (100% - 1100px) / 2);
   background: white;
-  box-shadow: 0 6px 22px rgb(20 55 33 / 10%);
+  border-bottom: 1px solid #edf2e9;
 }
 
 .floating-header .brand {
@@ -20,7 +16,7 @@
   gap: 4px;
 }
 .floating-header .brand img { width: 32px; height: 32px; }
-.floating-header .setup-button { padding-inline: 14px; font-size: .9rem; }
+.floating-header .setup-button { padding-inline: 14px; font-size: .9rem; border-radius: 12px; background: #558f1d; }
 .header-menu { display: grid; place-items: center; width: 48px; height: 48px; flex-shrink: 0; border-radius: 50%; }
 .floating-header .header-links { display: none; }
 .header-links button, .menu-links button {
@@ -33,19 +29,20 @@
   font-size: 1rem;
   font-weight: 550;
   color: var(--color-forest);
-  border-radius: 22px;
+  border-radius: 12px;
 }
 .menu-links button { width: 100%; min-height: 50px; }
-.menu-links button:hover, .header-menu:hover { background: var(--color-leaf); }
+.header-links button:hover, .header-links [aria-current], .menu-links button:hover, .header-menu:hover { background: var(--color-leaf); }
 
 .sheet form select { display: block; margin: 6px 0 16px; }
 
 @media (min-width: 920px) {
-  .floating-header { padding: 10px 14px 10px 22px; }
+  .floating-header { padding-block: 18px; }
   .floating-header .brand img { width: 40px; height: 40px; }
   .floating-header .header-links {
     display: flex;
-    position: static;
+    margin-left: auto;
+    gap: 12px;
     width: auto;
     background: transparent;
     border: none;
@@ -60,6 +57,6 @@
 }
 
 @media (max-width: 360px) {
-  .floating-header { padding-left: 10px; gap: 4px; }
-  .floating-header .setup-button { padding-inline: 10px; }
+  .floating-header { padding-inline: 8px; gap: 2px; }
+  .floating-header .setup-button { padding-inline: 8px; font-size: .8rem; }
 }

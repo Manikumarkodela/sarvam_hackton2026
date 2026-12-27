@@ -3,7 +3,7 @@ import { ledgerUrl, viewOf } from './ledger'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowRight, BookOpen, CalendarDays, Check, ChevronDown, Clock3, Mic,
-  Home, Languages, Leaf, ListChecks, Menu, Play, Plus, Sprout, Users, Wallet, CheckCircle2, X,
+  Home, Leaf, ListChecks, Menu, Plus, Sprout, Users, Wallet, CheckCircle2, X,
 } from 'lucide-react'
 import { Button, Sheet } from './ui'
 import { Assistant } from './Assistant'
@@ -117,16 +117,22 @@ function App() {
 
   const taskList = home ? pending.slice(0, 3) : farm.tasks
   const links = [
-    ['how', t('How it works', 'ఎలా పనిచేస్తుంది')],
-    ['languages', t('Languages', 'భాషలు')],
-    ['why', t('Why agrivo works', 'agrivo ఎందుకు ఉపయోగకరం')],
-    ['video', t('Video', 'వీడియో')],
+    ['home', t('Home', '????')],
+    ['how', t('About', '???????')],
+    ['features', t('What We Do', '?? ?????')],
   ]
-  const headerLinks = links.map(([id, label]) => <button key={id} onClick={() => setDialog(id)}>
-    {id === 'video' && <Play size={15} aria-hidden="true" />}{label}
-  </button>)
+  function follow(id) {
+    if (id === 'how') return setDialog(id)
+    close()
+    navigate('home')
+    if (id === 'features') {
+      requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView())
+    }
+  }
+  const headerLinks = links.map(([id, label]) => <button key={id} onClick={() => follow(id)}
+    aria-current={id === 'home' && home ? 'page' : undefined}>{label}</button>)
   const title = links.find(([id]) => id === dialog)?.[1]
-  const setupLabel = t('Set up now', 'ప్రారంభించండి')
+  const setupLabel = t('Let?s set up now', '?????????????')
   const cropButton = <Button variant="outline" onClick={() => setDialog('crop')}>
     <Leaf size={19} aria-hidden="true" />{crops[crop][lang]}<ChevronDown size={16} aria-hidden="true" />
   </Button>
@@ -144,10 +150,13 @@ function App() {
       {saved && !dialog && <p role="status" className="saved-notice"><CheckCircle2 size={22} />{t('Saved', 'భద్రపరిచాం')}</p>}
       {storageError && <p role="alert">{t('Could not save to this browser.', 'ఈ బ్రౌజర్‌లో భద్రపరచలేకపోయాం.')}</p>}
       {home && <Assistant {...{ lang, farm, total, url, extraSpend }} save={data => setLoaded({ ...loaded, data: viewOf(data) })}
-        controls={<div className="farm-controls">{cropButton}
-          <Button variant="outline" onClick={() => setDialog('languages')}>
-            <Languages size={20} aria-hidden="true" />{t('English', 'తెలుగు')}
-          </Button>
+        introduction={<div className="intro">
+          <span className="eyebrow"><Sprout size={19} />{t('Voice farm records', '?????? ???? ??????????')}</span>
+          <h1>{t('Speak once.', '???????? ????????.')}<br /><span>{t('Record it all.', '????? ????? ??????.')}</span></h1>
+          <p>{t('?I used 5 kg of urea today.?', '?? ???? 5 ????? ?????? ??????.?')}</p>
+          <p>{t('Confirm the entry and agrivo logs it in your season history, adds ?140 to expenses and updates your stock from 40 kg to 35 kg.',
+            '???????????? agrivo ? ????? ???????? ????? ?????????. ??????? ?140 ?????????. ????? 40 ????? ????? 35 ??????? ??????????.')}</p>
+          <Button onClick={() => setDialog('setup')}>{setupLabel}<ArrowRight size={20} /></Button>
         </div>}
         open={voice} setOpen={setVoice} reviewEntry={draft => { setVoice(false); setDialog(draft) }} />}
       <div className="wrap content">
@@ -162,6 +171,24 @@ function App() {
           </div>
           {cropButton}
         </div>}
+        {home && <section id="features">
+          <h2>{links[2][1]}</h2>
+          <div className="feature-grid">
+            {[
+              [BookOpen, t('Farm history', '???? ??????'), t('See when you applied fertilizer and how much you used.', '??????? ??? ????? ?????? ??????.'), 'memory'],
+              [Wallet, t('Season expenses', '????? ???????'), t('Track fertilizer costs and wages for each crop.', '????? ????? ?????? ?????, ????? ??????? ??????.'), 'expenses'],
+              [Sprout, t('Stock tracking', '????? ???????'), t('Check how much urea is left after each application.', '????? ????? ?????? ??????? ?????? ??????.'), 'memory'],
+              [CalendarDays, t('Task planning', '???? ????????'), t('Schedule field work and check what?s due next.', '????? ?????????? ?????? ??? ??????.'), 'tasks'],
+              [Users, t('Labour coordination', '????? ???????'), t('Review worker groups and simulate an invitation.', '????? ???????? ???? ????? ??????? ??????.'), 'workers'],
+            ].map(([Icon, label, description, destination], index) => <button key={label}
+              onClick={() => navigate(destination, index === 2)}>
+              <span><Icon size={27} /></span>
+              <strong>{label}</strong>
+              <p>{description}</p>
+            </button>)}
+          </div>
+          <h2>{t('Your farm', '?? ????')}</h2>
+        </section>}
         {home && <div className="summaries">
           {summary(Wallet, t('Expenses', 'ఖర్చులు'), money(total), 'expenses', 'gold')}
           {summary(Sprout, t('Urea stock', 'యూరియా నిల్వ'), farm.stock + ' kg', 'memory', 'green', true)}
@@ -226,6 +253,7 @@ function App() {
         </p>}
       </div>
     </main>
+    <footer><div className="wrap"><strong>agrivo</strong>{headerLinks}</div></footer>
     {dialog === 'crop' && <Sheet title={t('Choose crop', 'పంట ఎంచుకోండి')} close={close}>
       {crops.map((item, i) => <button className="row w-full" key={item[0]} onClick={() => { selectCrop(i); close() }}>
         <Leaf size={20} />{item[lang]}{crop === i && <Check className="ml-auto" />}
@@ -234,27 +262,12 @@ function App() {
     {dialog === 'menu' && <Sheet title={t('Menu', 'మెనూ')} close={close}>
       <div className="menu-links">{headerLinks}</div>
     </Sheet>}
-    {dialog === 'languages' && <Sheet title={title} close={close}>
-      {['English', 'తెలుగు'].map((name, i) => <button key={name} className="row w-full"
-        onClick={() => { selectLanguage(i); close() }}>{name}{lang === i && <Check className="ml-auto" />}</button>)}
-      <p className="mt-4">{t('Voice mode also understands Hindi.', 'వాయిస్ మోడ్‌లో హిందీలో కూడా మాట్లాడవచ్చు.')}</p>
-    </Sheet>}
     {dialog === 'how' && <Sheet title={title} close={close}>
       <ol className="list-decimal space-y-3 pl-5">
         <li>{t('Choose your crop. Tap the microphone or type a question.', 'పంటను ఎంచుకుని మైక్ నొక్కండి లేదా ప్రశ్న టైప్ చేయండి.')}</li>
         <li>{t('Try “I used 5 kg of urea today.” Check the quantity, cost and remaining stock.', '“ఈ రోజు 5 కిలోల యూరియా వేశాను” అని చెప్పండి. పరిమాణం, ఖర్చు, మిగిలిన నిల్వను చూడండి.')}</li>
         <li>{t('Confirm to update your farm history, expenses and stock together.', 'నిర్ధారిస్తే పొలం చరిత్ర, ఖర్చులు, నిల్వ ఒకేసారి మారతాయి.')}</li>
       </ol>
-    </Sheet>}
-    {dialog === 'why' && <Sheet title={title} close={close}>
-      <p>{t('One entry updates three records. For example, using 5 kg of urea at ₹28 per kg adds ₹140 to expenses and reduces a 40 kg stock to 35 kg.',
-        'ఒక్క నమోదుతో మూడు వివరాలు మారతాయి. కిలోకు ₹28 చొప్పున 5 కిలోల యూరియా వాడితే ఖర్చు ₹140 పెరుగుతుంది. 40 కిలోల నిల్వ 35 కిలోలకు తగ్గుతుంది.')}</p>
-      <p className="mt-4">{t('You review the entry before saving. If stock is too low, agrivo shows how much is available.',
-        'భద్రపరిచే ముందు వివరాలు చూడవచ్చు. నిల్వ సరిపోకపోతే ఎంత ఉందో agrivo చూపిస్తుంది.')}</p>
-    </Sheet>}
-    {dialog === 'video' && <Sheet title={title} close={close}>
-      <video controls playsInline autoPlay muted className="w-full rounded-xl" src="/agrivo-demo.webm"
-        aria-label={t('Farm assistant walkthrough', 'పొలం సహాయకుడి ప్రదర్శన')} />
     </Sheet>}
     {dialog === 'setup' && <Sheet title={setupLabel} close={close}>
       <form onSubmit={event => {
@@ -272,7 +285,7 @@ function App() {
         <label>{t('Crop', 'పంట')}<select name="crop" defaultValue={crop}>
           {crops.map(([en, te], i) => <option key={en} value={i}>{t(en, te)}</option>)}
         </select></label>
-        <Button>{t('Open assistant', 'సహాయకుడిని తెరవండి')}</Button>
+        <Button>{t('Continue', 'సహాయకుడిని తెరవండి')}</Button>
       </form>
     </Sheet>}
     {dialog?.intent && <EntryForm draft={dialog} lang={lang} close={close} save={saveEntry} />}

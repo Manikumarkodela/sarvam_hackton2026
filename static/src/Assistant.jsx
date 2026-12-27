@@ -20,7 +20,24 @@ async function remote(endpoint, body, signal, type = 'application/json') {
   return response.json()
 }
 
-export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewEntry, extraSpend, controls }) {
+function drawWave(canvas) {
+  if (!canvas) return
+  const context = canvas.getContext('2d')
+  for (let row = 0; row < 54; row++) {
+    for (let column = 0; column < 110; column++) {
+      const x = column / 109
+      const depth = row / 53
+      const wave = Math.sin(x * 9 + depth * 4) * Math.sin(x * Math.PI)
+      const y = 0.27 + depth * 0.35 + wave * 0.14
+      context.fillStyle = 'rgba(224, 255, 156, ' + (0.22 + 0.68 * depth) + ')'
+      context.beginPath()
+      context.arc(x * 800, y * 800, 1.1 + depth, 0, Math.PI * 2)
+      context.fill()
+    }
+  }
+}
+
+export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewEntry, extraSpend, introduction }) {
   const [listening, setListening] = useState(false)
   const [text, setText] = useState('')
   const [reply, setReply] = useState('')
@@ -361,15 +378,18 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
     listening || voiceState === 'listening' ? Mic : busy || voiceState === 'thinking' || voiceState === 'connecting' ? LoaderCircle : null
   return (
     <section className="landscape" aria-label={t('Voice assistant', 'వాయిస్ సహాయకుడు')}>
-      <div className="voice">
-        {controls}
-        <h1>{t('Tap to speak', 'మాట్లాడటానికి నొక్కండి')}</h1>
-        <button className={`mic ${voiceState ? 'listening' : ''}`} aria-label={voiceLabel} onClick={conversationMode}>
-          <Mic strokeWidth={2} aria-hidden="true" />
-        </button>
-        <button aria-label={t('Type a question', 'ప్రశ్న టైప్ చేయండి')} className="type-action" onClick={() => setOpen(true)}>
-          <Keyboard size={23} aria-hidden="true" />{t('Type', 'టైప్ చేయండి')}
-        </button>
+      <div className="wrap hero">
+        {introduction}
+        <div className="voice">
+          <canvas className="orb" ref={drawWave} width="800" height="800" aria-hidden="true" />
+          <h2>{t('Tap to speak', 'మాట్లాడటానికి నొక్కండి')}</h2>
+          <button className={`mic ${voiceState ? 'listening' : ''}`} aria-label={voiceLabel} onClick={conversationMode}>
+            <Mic strokeWidth={2} aria-hidden="true" />
+          </button>
+          <button aria-label={t('Type a question', 'ప్రశ్న టైప్ చేయండి')} className="type-action" onClick={() => setOpen(true)}>
+            <Keyboard size={23} aria-hidden="true" />{t('Type', 'టైప్ చేయండి')}
+          </button>
+        </div>
       </div>
       {open && <Sheet title={proposal ? t('Review urea use', 'యూరియా వాడకం తనిఖీ') : t('Farm assistant', 'రైతు సహాయకుడు')} close={close}>
         {conversation.length > 0 && <div className="mb-4 max-h-64 overflow-y-auto" role="log">
