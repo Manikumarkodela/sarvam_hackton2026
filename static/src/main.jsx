@@ -142,8 +142,8 @@ function App() {
           <img src="/agrivo.png" width="44" height="44" alt="" />agrivo
         </a>
         <nav className="header-links" aria-label={t('About agrivo', 'agrivo గురించి')}>{headerLinks}</nav>
-        {configured ? <Button className="setup-button" onClick={() => navigate('home')}>{t('My farm', 'నా పొలం')}</Button> :
-          <Button className="setup-button" onClick={() => setDialog('setup')}>{setupLabel}</Button>}
+        {!home && (configured ? <Button className="setup-button" onClick={() => navigate('home')}>{t('My farm', 'నా పొలం')}</Button> :
+          <Button className="setup-button" onClick={() => setDialog('setup')}>{setupLabel}</Button>)}
         <button className="header-menu" aria-label={t('Menu', 'మెనూ')} aria-expanded={dialog === 'menu'}
           onClick={() => setDialog('menu')}><Menu size={22} /></button>
     </header>

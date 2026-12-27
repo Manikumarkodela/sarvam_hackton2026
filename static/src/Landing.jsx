@@ -1,5 +1,6 @@
 import { ArrowRight, BookOpen, CalendarDays, Sprout, Wallet } from 'lucide-react'
 import { Button } from './ui'
+import { VoiceOrb } from './VoiceOrb'
 
 export function Landing({ t, setup, configured }) {
   const features = [
@@ -10,11 +11,14 @@ export function Landing({ t, setup, configured }) {
   ]
   return <>
     <section className="landing">
-      <div className="wrap">
-        <h1>{t('Your farm, in your own words.', 'మీ పొలం, మీ మాటల్లో.')}</h1>
+      <div className="wrap landing-layout">
+        <div>
+        <h1>{t('Your farm,', 'మీ పొలం,')} <em>{t('in your own words.', 'మీ మాటల్లో.')}</em></h1>
         <p>{t('Keep a record of fieldwork, expenses and fertilizer stock in the language you speak.',
           'మీ భాషలో పొలం పనులు, ఖర్చులు, ఎరువుల నిల్వను నమోదు చేయండి.')}</p>
         <Button onClick={setup}>{configured ? t('My farm', 'నా పొలం') : t('Setup now', 'ఇప్పుడే ప్రారంభించండి')}<ArrowRight size={20} /></Button>
+        </div>
+        <VoiceOrb />
       </div>
     </section>
     <section id="features" className="wrap landing-section">

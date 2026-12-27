@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, CircleAlert, Keyboard, LoaderCircle, Mic, Square, Volume2, X, Check } from 'lucide-react'
 import { Button, Sheet } from './ui'
 import { money } from './data'
+import { VoiceOrb } from './VoiceOrb'
 
 
 const prompts = [
@@ -365,8 +366,11 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
       <div className="wrap hero">
         <div className="voice">
           <h2>{t('Tap to speak', 'మాట్లాడటానికి నొక్కండి')}</h2>
-          <button className={`mic ${voiceState ? 'listening' : ''}`} aria-label={voiceLabel} onClick={conversationMode}>
-            <Mic strokeWidth={2} aria-hidden="true" />
+          <button className="voice-control" aria-label={voiceLabel} onClick={conversationMode}>
+            <VoiceOrb />
+            <span className={`mic ${voiceState ? 'listening' : ''}`}>
+              <Mic strokeWidth={1.8} aria-hidden="true" />
+            </span>
           </button>
           <button aria-label={t('Type a question', 'ప్రశ్న టైప్ చేయండి')} className="type-action" onClick={() => setOpen(true)}>
             <Keyboard size={23} aria-hidden="true" />{t('Type', 'టైప్ చేయండి')}
