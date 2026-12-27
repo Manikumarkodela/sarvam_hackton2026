@@ -34,6 +34,8 @@ def available(db, scope, item, quantity):
 
 
 def preview(db, scope, item, quantity, entry_date):
+    if item == "labor":
+        raise HTTPException(422, "Use the labor preview for wages.")
     row = available(db, scope, item, quantity)
     when = today() if entry_date == "today" else date.fromisoformat(entry_date)
     token = uuid4().hex
@@ -41,6 +43,16 @@ def preview(db, scope, item, quantity, entry_date):
                (token, scope, when.isoformat(), item, quantity, row["price"]))
     return {"id": token, "date": when, "item": item, "unit": row["unit"], "quantity": quantity,
             "price": row["price"], "cost": quantity * row["price"], "remaining": row["quantity"] - quantity}
+
+
+def preview_labor(db, scope, workers, wage, entry_date):
+    if entry_date > today():
+        raise HTTPException(422, "Choose the date the wages were paid.")
+    token = uuid4().hex
+    db.execute("INSERT INTO proposals VALUES(?,?,?,?,?,?,'pending')",
+               (token, scope, entry_date.isoformat(), "labor", workers, wage))
+    return {"id": token, "date": entry_date, "item": "labor", "quantity": workers,
+            "price": wage, "cost": workers * wage}
 
 
 def decide(db, scope, token, decision):
@@ -51,7 +63,11 @@ def decide(db, scope, token, decision):
         return snapshot(db, scope)
     if p["status"] != "pending":
         raise HTTPException(409, {"reason": p["status"]})
-    if decision == "confirmed":
+    if decision == "confirmed" and p["item"] == "labor":
+        activity = db.execute("""INSERT INTO activities(scope,date,type,item,quantity,unit,proposal)
+            VALUES(?,?,'labor','labor',?,'workers',?)""", (scope, p["date"], p["quantity"], token))
+        db.execute("INSERT INTO expenses VALUES(?,?)", (activity.lastrowid, p["quantity"] * p["price"]))
+    elif decision == "confirmed":
         row = available(db, scope, p["item"], p["quantity"])
         if row["price"] != p["price"]:
             raise HTTPException(409, {"reason": "price_changed"})

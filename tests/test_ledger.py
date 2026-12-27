@@ -70,6 +70,23 @@ def test_save_survives_new_connection(api):
     asyncio.run(check())
 
 
+def test_labor_review_and_confirmation(api):
+    async def check():
+        before = (await api("GET")).json()
+        body = {"workers": 3, "wage": 450, "entry_date": "2026-01-01"}
+        path = BASE + "/labor/preview"
+        assert (await api("POST", path, json={**body, "wage": None})).status_code == 422
+        draft = await api("POST", path, json=body)
+        assert draft.json()["cost"] == 1350
+        assert (await api("POST", decision(draft, "cancel"))).json() == before
+        draft = await api("POST", path, json=body)
+        saved = (await api("POST", decision(draft, "confirm"))).json()
+        assert saved["expenses"] == before["expenses"] + 1350
+        assert saved["inventory"] == before["inventory"]
+        assert (await api("POST", decision(draft, "confirm"))).json() == saved
+    asyncio.run(check())
+
+
 def test_cancel_then_confirm(api):
     async def check():
         before = (await api("GET")).json()

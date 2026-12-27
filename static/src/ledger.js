@@ -10,6 +10,7 @@ export function ledgerUrl(crop) {
 }
 
 const titles = {
+  labor: ['Labour wages', 'కూలీల వేతనాలు'],
   urea: ['Urea applied', 'యూరియా వేశారు'],
   dap: ['DAP applied', 'డీఏపీ వేశారు'],
   weeding: ['Weeding', 'కలుపు తీశారు'],

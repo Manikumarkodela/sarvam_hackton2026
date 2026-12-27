@@ -60,6 +60,19 @@ def preview(farm: str, crop: str, season: str, entry: FertilizerPreview):
         return tools.preview(db, scope, entry.item.lower(), entry.quantity, str(entry.entry_date))
 
 
+class LaborPreview(BaseModel):
+    model_config = {"extra": "forbid"}
+    workers: int = Field(strict=True, gt=0, le=10000)
+    wage: int = Field(strict=True, gt=0, le=1000000)
+    entry_date: date
+
+
+@ledger.post("/labor/preview")
+def preview_labor(farm: str, crop: str, season: str, entry: LaborPreview):
+    with transaction(farm, crop, season) as (db, scope):
+        return tools.preview_labor(db, scope, entry.workers, entry.wage, entry.entry_date)
+
+
 @ledger.post("/proposals/{token}/{action}")
 def decide(farm: str, crop: str, season: str, token: str, action: Literal["confirm", "cancel"]):
     with transaction(farm, crop, season) as (db, scope):

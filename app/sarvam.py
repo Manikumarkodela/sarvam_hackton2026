@@ -61,7 +61,9 @@ class Query(Message):
 
 class Action(BaseModel):
     intent: Literal["spend", "stock", "history", "task", "log", "confirm", "cancel", "advice", "unknown",
-                    "add_task", "add_expense"]
+                    "add_task", "add_expense", "log_labor"]
+    workers: int | None = Field(default=None, gt=0, le=10000)
+    wage: int | None = Field(default=None, gt=0, le=1000000)
     kg_today: int | None = Field(default=None, gt=0, le=100000)
     title: str | None = Field(default=None, max_length=100)
     date: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
@@ -92,6 +94,7 @@ async def intent(query: Query):
              "spend = total expenditure or cost. "
              "history = list past farm activities, not a spending total. stock = remaining inventory. "
              "task = next scheduled work. log = propose recording urea use. "
+             "For wages already paid use log_labor with workers and wage per worker in rupees. "
              "For scheduling a meeting, reminder or future work use add_task. For a payment already made "
              "use add_expense, including the total amount in rupees. Use title for the activity or expense. "
              "Use date in YYYY-MM-DD and time as HH:MM in 24-hour format when specified. "
@@ -120,7 +123,7 @@ async def intent(query: Query):
         if function["name"] != "route":
             raise ValueError()
         action = Action.model_validate(json.loads(function["arguments"]))
-        if action.intent in ("add_task", "add_expense"):
+        if action.intent in ("add_task", "add_expense", "log_labor"):
             action.date = explicit_day(query.text, current) or action.date
         return action
     except (KeyError, IndexError, ValueError, TypeError, ValidationError):

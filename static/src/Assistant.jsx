@@ -173,7 +173,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
         if (action.intent === 'confirm') await confirm()
         else if (action.intent === 'cancel') await close()
         else answer(t('Say yes or no.', 'అవును లేదా వద్దు అని చెప్పండి.'))
-      } else if (action.intent === 'add_task' || action.intent === 'add_expense') {
+      } else if (['add_task', 'add_expense', 'log_labor'].includes(action.intent)) {
         await close()
         reviewEntry(action)
       } else if (action.intent === 'log') {

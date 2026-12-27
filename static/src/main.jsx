@@ -3,7 +3,7 @@ import { ledgerUrl, viewOf } from './ledger'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowRight, BookOpen, CalendarDays, Check, ChevronDown, Clock3, Mic,
-  Leaf, Menu, Plus, Sprout, Wallet, CheckCircle2,
+  Leaf, Menu, Plus, Sprout, Wallet, CheckCircle2, Users,
 } from 'lucide-react'
 import { Button, Sheet } from './ui'
 import { Assistant } from './Assistant'
@@ -174,6 +174,9 @@ function App() {
           {page !== 'tasks' && <Button variant="outline" onClick={() => setDialog({ intent: 'add_expense' })}>
             <Plus size={18} />{t('Add expense', 'ఖర్చు జోడించండి')}
           </Button>}
+          {page !== 'tasks' && <Button variant="outline" onClick={() => setDialog({ intent: 'log_labor' })}>
+            <Users size={18} />{t('Labour wages', 'కూలీల వేతనాలు')}
+          </Button>}
         </div>}
         {!home && <Button className="my-4" onClick={() => { navigate('home'); setVoice(true) }}>
           <Mic size={18} />{t('Ask assistant', 'సహాయకుడిని అడగండి')}
@@ -245,7 +248,7 @@ function App() {
         <Button>{t('Continue', 'కొనసాగించండి')}</Button>
       </form>
     </Sheet>}
-    {dialog?.intent && <EntryForm draft={dialog} lang={lang} close={close} save={saveEntry} />}
+    {dialog?.intent && <EntryForm draft={dialog} lang={lang} close={close} save={saveEntry} url={url} saveLedger={saveLedger} />}
     {dialog === 'stock' && <OpeningStock t={t} url={url} close={close} save={saveLedger} />}
   </div>
 }
