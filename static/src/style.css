@@ -104,6 +104,36 @@ button svg, .response svg { flex-shrink: 0; }
 .features article { display: flex; align-items: flex-start; gap: 18px; }
 .features svg { flex-shrink: 0; color: var(--color-primary); margin-top: 4px; }
 .features h3 { font-size: 1.25rem; font-weight: 700; }
+.about-copy p { max-width: 37ch; }
+.about-copy blockquote {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-block: 26px;
+  color: var(--color-forest);
+  font: italic 1.45rem/1.4 Georgia, Telugu, serif;
+}
+.about-copy blockquote:lang(te) { font-style: normal; }
+.about-copy svg, .example svg { flex-shrink: 0; }
+.example {
+  background: #eef2e8;
+  border-radius: 22px;
+  padding: clamp(18px, 3vw, 32px);
+  color: var(--color-forest);
+}
+.example-title, .example dl > div, .example dt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.example-title, .example dl > div { justify-content: space-between; }
+.example-title { flex-wrap: wrap; margin-bottom: 12px; }
+.example-title h3 { font-size: 1.25rem; font-weight: 700; }
+.example-title span { font-size: .9rem; color: var(--color-muted); font-weight: 600; }
+.example dl > div { padding-block: 14px; border-top: 1px solid var(--color-line); }
+.example dd { font-weight: 700; text-align: end; font-variant-numeric: tabular-nums; }
+.example button { margin-top: 16px; padding-inline: 22px; }
+.example button:focus-visible { outline-offset: 4px; }
 .farm-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding-block: 24px; }
 .farm-heading h1 { font-size: 2.2rem; margin-right: auto; }
 .hero { padding-block: 16px 24px; }
@@ -300,6 +330,8 @@ form label input { margin-block: 6px 16px; }
   .landing .voice-orb { width: min(100%, 470px); justify-self: center; }
   .landing-section { display: grid; grid-template-columns: 1fr 2.2fr; column-gap: 36px; }
   .landing-section h2 { grid-row: 1 / span 2; }
+  #about { grid-template-columns: 1fr 1fr; align-items: center; gap: 6vw; }
+  .about-copy blockquote { margin-bottom: 0; font-size: clamp(1.4rem, 2vw, 1.9rem); }
   .features { gap: 36px; }
 }
 @media (prefers-reduced-motion: reduce) {

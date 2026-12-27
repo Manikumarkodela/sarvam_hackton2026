@@ -1,6 +1,48 @@
-import { ArrowRight, BookOpen, CalendarDays, Sprout, Wallet } from 'lucide-react'
+import { useState } from 'react'
+import { ArrowRight, BookOpen, CalendarDays, Check, Mic, RotateCcw, Sprout, Wallet } from 'lucide-react'
 import { Button } from './ui'
 import { VoiceOrb } from './VoiceOrb'
+
+function FarmExample({ t }) {
+  const [confirmed, setConfirmed] = useState(false)
+  const changes = [
+    [BookOpen, t('Season history', 'సీజన్ చరిత్ర'), t('5 kg of urea applied', '5 కిలోల యూరియా వేశారు')],
+    [Wallet, t('Expenses', 'ఖర్చులు'), '+₹140'],
+    [Sprout, t('Urea stock', 'యూరియా నిల్వ'), '40 kg → 35 kg'],
+  ]
+  return <section id="about" className="wrap landing-section">
+    <div className="about-copy">
+      <h2>{t('About agrivo', 'agrivo గురించి')}</h2>
+      <p>{t('Tell agrivo what you did in the field. Check the details once, and agrivo updates your farm records together.',
+        'పొలంలో చేసిన పనిని agrivoకి చెప్పండి. వివరాలు ఒక్కసారి చూసి నిర్ధారిస్తే మీ పొలం లెక్కలు అన్నీ ఒకేసారి మారతాయి.')}</p>
+      <blockquote>
+        <Mic size={24} aria-hidden="true" />
+        {t('“I used 5 kg of urea today.”', '“ఈ రోజు 5 కిలోల యూరియా వేశాను.”')}
+      </blockquote>
+    </div>
+    <div className="example">
+      <div className="example-title">
+        <h3>{t('Example entry', 'ఉదాహరణ నమోదు')}</h3>
+        <span>{confirmed ? t('Confirmed', 'నిర్ధారించారు') : t('Review', 'తనిఖీ')}</span>
+      </div>
+      <div aria-live="polite" aria-atomic="true">
+        {confirmed ? <dl>
+          {changes.map(([Icon, label, value]) => <div key={label}>
+            <dt><Icon size={20} aria-hidden="true" />{label}</dt><dd>{value}</dd>
+          </div>)}
+        </dl> : <dl>
+          <div><dt>{t('Urea used', 'యూరియా వాడకం')}</dt><dd>5 kg</dd></div>
+          <div><dt>{t('Price per kg', 'కిలో ధర')}</dt><dd>₹28</dd></div>
+          <div><dt>{t('Stock before use', 'వాడకానికి ముందు నిల్వ')}</dt><dd>40 kg</dd></div>
+        </dl>}
+      </div>
+      <Button onClick={() => setConfirmed(!confirmed)}>
+        {confirmed ? <RotateCcw size={18} aria-hidden="true" /> : <Check size={20} aria-hidden="true" />}
+        {confirmed ? t('Try again', 'మళ్లీ చూడండి') : t('Confirm example', 'ఉదాహరణను నిర్ధారించండి')}
+      </Button>
+    </div>
+  </section>
+}
 
 export function Landing({ t, setup, configured }) {
   const features = [
@@ -30,12 +72,6 @@ export function Landing({ t, setup, configured }) {
         </article>)}
       </div>
     </section>
-    <section id="about" className="wrap landing-section">
-      <h2>{t('About agrivo', 'agrivo గురించి')}</h2>
-      <p>{t('agrivo is a voice notebook for farmers. Choose a crop and a language to start a new record.',
-        'agrivo రైతుల కోసం మాటలతో పనిచేసే నోట్‌బుక్. కొత్త రికార్డు కోసం పంట, భాష ఎంచుకోండి.')}</p>
-      <p>{t('For example, say “I used 5 kg of urea today.” With 40 kg in stock at ₹28 per kg, confirming adds the work to your history, records ₹140 in expenses and leaves 35 kg.',
-        'ఉదాహరణకు, “ఈ రోజు 5 కిలోల యూరియా వేశాను” అని చెప్పండి. కిలోకు ₹28 చొప్పున 40 కిలోల నిల్వ ఉంటే, నిర్ధారించిన తర్వాత పని చరిత్రలో చేరుతుంది, ₹140 ఖర్చు నమోదవుతుంది, 35 కిలోలు మిగులుతాయి.')}</p>
-    </section>
+    <FarmExample t={t} />
   </>
 }
