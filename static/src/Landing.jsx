@@ -44,7 +44,7 @@ function FarmExample({ t }) {
   </section>
 }
 
-export function Landing({ t, setup, configured, setupForm }) {
+export function Landing({ t, setup, configured }) {
   const features = [
     [BookOpen, t('Fieldwork', 'పొలం పనులు'), t('Speak or type what you did. Check the details before saving.', 'చేసిన పనిని చెప్పండి లేదా టైప్ చేయండి. నమోదు చేసే ముందు వివరాలు చూడండి.')],
     [Wallet, t('Expenses', 'ఖర్చులు'), t('Record payments and see what you spent this season.', 'చెల్లింపులు నమోదు చేసి ఈ సీజన్ ఖర్చు చూడండి.')],
@@ -60,7 +60,7 @@ export function Landing({ t, setup, configured, setupForm }) {
           'మీ భాషలో పొలం పనులు, ఖర్చులు, ఎరువుల నిల్వను నమోదు చేయండి.')}</p>
         <Button onClick={setup}>{configured ? t('My farm', 'నా పొలం') : t('Setup now', 'ఇప్పుడే ప్రారంభించండి')}<ArrowRight size={20} /></Button>
         </div>
-        {configured ? <VoiceOrb /> : setupForm}
+        <VoiceOrb />
       </div>
     </section>
     <section id="features" className="wrap landing-section">
