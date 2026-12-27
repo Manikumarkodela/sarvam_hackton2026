@@ -22,13 +22,23 @@ const pages = [
   ['tasks', CalendarDays, 'Tasks', 'పనులు'],
 ]
 
+function readProfile(index) {
+  return JSON.parse(localStorage.getItem('agrivo.profile:' + crops[index][0]) || '{}')
+}
+
+function hasProfile(profile) {
+  return !!(profile.name && profile.phone && profile.farm && profile.area && profile.areaUnit)
+}
+
 function App() {
   const [lang, setLang] = useState(() => Number(localStorage.getItem('agrivo.language') === 'te'))
+  const [crop, setCrop] = useState(() => Math.max(0, crops.findIndex(([name]) => name === localStorage.getItem('agrivo.crop'))))
+  const profile = readProfile(crop)
+  const configured = hasProfile(profile)
   const [page, setPage] = useState(() => {
-    if (location.hash === '#landing' || !localStorage.getItem('agrivo.crop')) return 'landing'
+    if (location.hash === '#landing' || !configured) return 'landing'
     return pages.find(([id]) => location.hash === '#' + id)?.[0] || 'home'
   })
-  const [crop, setCrop] = useState(() => Math.max(0, crops.findIndex(([name]) => name === localStorage.getItem('agrivo.crop'))))
   const [dialog, setDialog] = useState('')
   const [filter, setFilter] = useState(false)
   const [voice, setVoice] = useState(false)
@@ -62,9 +72,6 @@ function App() {
   farm.records = [...schedule.expenses, ...(farm.records || [])].sort((a, b) => b.date.localeCompare(a.date))
   const t = (en, te) => lang ? te : en
   const home = page === 'home'
-  const profileKey = 'agrivo.profile:' + crops[crop][0]
-  const profile = JSON.parse(localStorage.getItem(profileKey) || '{}')
-  const configured = !!localStorage.getItem('agrivo.crop')
   const total = Math.round((farm.total + extraSpend) * 100) / 100
   const pending = farm.tasks.filter(task => !task.done)
   const records = filter ? farm.records?.filter(entry => entry.type === 'fertilizer') : farm.records
@@ -159,6 +166,59 @@ function App() {
   }
   const headerLinks = links.map(([id, label]) => <button key={id} onClick={() => follow(id)}>{label}</button>)
   const setupLabel = t('Setup now', 'ఇప్పుడే ప్రారంభించండి')
+  function openFarm() {
+    if (configured) return navigate('home')
+    close()
+    focusSetup()
+  }
+
+  function focusSetup() {
+    requestAnimationFrame(() => {
+      const title = document.getElementById('setup-title')
+      title.focus({ preventScroll: true })
+      title.scrollIntoView({ block: 'start' })
+    })
+  }
+
+  const setupForm = (
+      <form className="farm-setup" aria-labelledby={configured ? undefined : "setup-title"} onSubmit={event => {
+        event.preventDefault()
+        const fields = new FormData(event.currentTarget)
+        const selected = Number(fields.get('crop'))
+        localStorage.setItem('agrivo.profile:' + crops[selected][0], JSON.stringify(Object.fromEntries(fields)))
+        selectCrop(selected)
+        navigate('home')
+      }}>
+        <div className="flex items-center justify-between gap-3">
+          {!configured && <h2 id="setup-title" tabIndex={-1}>{setupLabel}</h2>}
+          <label>{t('Language', 'భాష')}<select name="language" required value={lang} onChange={event => selectLanguage(Number(event.target.value))}>
+            <option value="0">English</option><option value="1">తెలుగు</option>
+          </select></label>
+        </div>
+        <label>{t('Farmer name', 'రైతు పేరు')}<input name="name" autoComplete="name" required pattern=".*\S.*" maxLength="80" defaultValue={profile.name} /></label>
+        <label>{t('Phone number', 'ఫోన్ నంబర్')}<input name="phone" type="tel" autoComplete="tel" required pattern="(\+91[ ]?)?[6-9][0-9]{9}" placeholder="9876543210" defaultValue={profile.phone} /></label>
+        <label>{t('Email (optional)', 'ఈమెయిల్ (ఐచ్ఛికం)')}<input name="email" type="email" autoComplete="email" defaultValue={profile.email} /></label>
+        <h3 className="mb-3 font-bold">{t('Farm details', 'పొలం వివరాలు')}</h3>
+        <label>{t('Crop', 'పంట')}<select name="crop" required defaultValue={localStorage.getItem('agrivo.crop') ? crop : ''}>
+          <option value="" disabled>{t("Choose a crop", "పంట ఎంచుకోండి")}</option>
+          {crops.map(([en, te], i) => <option key={en} value={i}>{t(en, te)}</option>)}
+        </select></label>
+        <label>{t('Farm or field name', 'పొలం పేరు')}<input name="farm" required pattern=".*\S.*" maxLength="80" defaultValue={profile.farm} /></label>
+        <label>{t('Village or town', 'గ్రామం లేదా పట్టణం')}<input name="village" maxLength="80" defaultValue={profile.village} /></label>
+        <div className="grid grid-cols-2 gap-3">
+          <label>{t('Land area', 'భూమి విస్తీర్ణం')}<input name="area" type="number" min="0.01" step="any" required defaultValue={profile.area} /></label>
+          <label>{t('Area unit', 'విస్తీర్ణం యూనిట్')}<select name="areaUnit" required defaultValue={profile.areaUnit || ''}>
+            <option disabled value="">{t('Choose unit', 'యూనిట్ ఎంచుకోండి')}</option>
+            <option value="acres">{t('Acres', 'ఎకరాలు')}</option>
+            <option value="hectares">{t('Hectares', 'హెక్టార్లు')}</option>
+            <option value="guntas">{t('Guntas', 'గుంటలు')}</option>
+          </select></label>
+        </div>
+        <label>{t('Sowing date (optional)', 'విత్తిన తేదీ (ఐచ్ఛికం)')}<input type="date" name="sown" defaultValue={profile.sown} /></label>
+        <p>{t('Farm details are saved on this browser.', 'పొలం వివరాలు ఈ బ్రౌజర్‌లో భద్రపరుస్తాం.')}</p>
+        <Button className="mt-4 w-full">{configured ? t('Save changes', 'మార్పులు భద్రపరచండి') : t('Continue', 'కొనసాగించండి')}</Button>
+      </form>
+  )
   const cropButton = <Button variant="outline" onClick={() => setDialog('crop')}>
     <Leaf size={19} aria-hidden="true" />{crops[crop][lang]}<ChevronDown size={16} aria-hidden="true" />
   </Button>
@@ -169,14 +229,14 @@ function App() {
         </a>
         <nav className="header-links" aria-label={t('About agrivo', 'agrivo గురించి')}>{headerLinks}</nav>
         {!home && (configured ? <Button className="setup-button" onClick={() => navigate('home')}>{t('My farm', 'నా పొలం')}</Button> :
-          <Button className="setup-button" onClick={() => setDialog('setup')}>{setupLabel}</Button>)}
+          <Button className="setup-button" onClick={openFarm}>{setupLabel}</Button>)}
         <button className="header-menu" aria-label={t('Menu', 'మెనూ')} aria-expanded={dialog === 'menu'}
           onClick={() => setDialog('menu')}><Menu size={22} /></button>
     </header>
     <main>
       {saved && !dialog && <p role="status" className="saved-notice"><CheckCircle2 size={22} />{t('Saved', 'భద్రపరిచాం')}</p>}
       {storageError && <p role="alert">{t('Could not save to this browser.', 'ఈ బ్రౌజర్‌లో భద్రపరచలేకపోయాం.')}</p>}
-      {!url ? <Landing configured={configured} t={t} setup={() => configured ? navigate('home') : setDialog('setup')} /> : <>
+      {!url ? <Landing configured={configured} t={t} setup={openFarm} setupForm={setupForm} /> : <>
       <div className="wrap farm-heading">
         <h1>{pages.find(item => item[0] === page)?.[lang + 2]}</h1>
         {cropButton}
@@ -276,14 +336,21 @@ function App() {
     </main>
 
     {dialog === 'crop' && <Sheet title={t('Choose crop', 'పంట ఎంచుకోండి')} close={close}>
-      {crops.map((item, i) => <button className="row w-full" key={item[0]} onClick={() => { selectCrop(i); close() }}>
+      {crops.map((item, i) => <button className="row w-full" key={item[0]} onClick={() => {
+        selectCrop(i)
+        close()
+        if (!hasProfile(readProfile(i))) {
+          navigate('landing')
+          focusSetup()
+        }
+      }}>
         <Leaf size={20} />{item[lang]}{crop === i && <Check className="ml-auto" />}
       </button>)}
     </Sheet>}
     {dialog === 'menu' && <Sheet title={t('Menu', 'మెనూ')} close={close}>
       <div className="menu-links">{headerLinks}
         <button onClick={() => setDialog('video')}>{t('Video', 'వీడియో')}</button>
-        <button onClick={() => configured ? navigate('home') : setDialog('setup')}>{t('My farm', 'నా పొలం')}</button>
+        <button onClick={openFarm}>{t('My farm', 'నా పొలం')}</button>
       </div>
     </Sheet>}
     {dialog === 'video' && <Sheet title={t('Video', 'వీడియో')} close={close}>
@@ -298,41 +365,8 @@ function App() {
       </section>)}
       <Button onClick={() => setDialog('stock')}>{t('Add starting stock', 'ప్రారంభ నిల్వ జోడించండి')}</Button>
     </Sheet>}
-    {dialog === 'setup' && <Sheet title={url ? t('Farm settings', 'పొలం సెట్టింగులు') : setupLabel} close={close}>
-      <form onSubmit={event => {
-        event.preventDefault()
-        const fields = new FormData(event.currentTarget)
-        const selected = Number(fields.get('crop'))
-        localStorage.setItem('agrivo.profile:' + crops[selected][0], JSON.stringify(Object.fromEntries(fields)))
-        selectLanguage(Number(fields.get('language')))
-        selectCrop(Number(fields.get('crop')))
-        close()
-        navigate('home')
-      }}>
-        <label>{t('Language', 'భాష')}<select name="language" required defaultValue={url ? lang : ""}>
-          <option value="" disabled>{t("Choose a language", "భాష ఎంచుకోండి")}</option>
-          <option value="0">English</option><option value="1">తెలుగు</option>
-        </select></label>
-        <label>{t('Farmer name', 'రైతు పేరు')}<input name="name" autoComplete="name" required pattern=".*\S.*" maxLength="80" defaultValue={profile.name} /></label>
-        <label>{t('Phone number', 'ఫోన్ నంబర్')}<input name="phone" type="tel" autoComplete="tel" required pattern="(\+91[ ]?)?[6-9][0-9]{9}" placeholder="9876543210" defaultValue={profile.phone} /></label>
-        <label>{t('Email (optional)', 'ఈమెయిల్ (ఐచ్ఛికం)')}<input name="email" type="email" autoComplete="email" defaultValue={profile.email} /></label>
-        <label>{t('Crop', 'పంట')}<select name="crop" required defaultValue={url ? crop : ""}>
-          <option value="" disabled>{t("Choose a crop", "పంట ఎంచుకోండి")}</option>
-          {crops.map(([en, te], i) => <option key={en} value={i}>{t(en, te)}</option>)}
-        </select></label>
-        <label>{t('Farm or field name', 'పొలం పేరు')}<input name="farm" required pattern=".*\S.*" maxLength="80" defaultValue={profile.farm} /></label>
-        <label>{t('Village or town', 'గ్రామం లేదా పట్టణం')}<input name="village" maxLength="80" defaultValue={profile.village} /></label>
-        <label>{t('Land area', 'భూమి విస్తీర్ణం')}<input name="area" type="number" min="0.01" step="any" required defaultValue={profile.area} /></label>
-        <label>{t('Area unit', 'విస్తీర్ణం యూనిట్')}<select name="areaUnit" required defaultValue={profile.areaUnit || ''}>
-          <option disabled value="">{t('Choose unit', 'యూనిట్ ఎంచుకోండి')}</option>
-          <option value="acres">{t('Acres', 'ఎకరాలు')}</option>
-          <option value="hectares">{t('Hectares', 'హెక్టార్లు')}</option>
-          <option value="guntas">{t('Guntas', 'గుంటలు')}</option>
-        </select></label>
-        <label>{t('Sowing date (optional)', 'విత్తిన తేదీ (ఐచ్ఛికం)')}<input type="date" name="sown" defaultValue={profile.sown} /></label>
-        <p>{t('Farm details are saved on this browser.', 'పొలం వివరాలు ఈ బ్రౌజర్‌లో భద్రపరుస్తాం.')}</p>
-        <Button>{t('Continue', 'కొనసాగించండి')}</Button>
-      </form>
+    {dialog === 'setup' && configured && <Sheet title={t('Farm settings', 'పొలం సెట్టింగులు')} close={close}>
+      {setupForm}
     </Sheet>}
     {dialog?.intent === 'invite_worker'
       ? <Invitation draft={dialog} crop={crops[crop]} lang={lang} close={close} save={saveInvitation} />
