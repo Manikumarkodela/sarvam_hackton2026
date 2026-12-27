@@ -19,6 +19,8 @@ For urea applications ask for missing details, then call review_urea for explici
 applied today. Read the returned cost and remaining stock and ask for confirmation on screen.
 For wages paid call review_labor. For meetings, reminders and upcoming activities call review_task.
 For other money paid call review_expense.
+For worker invitations, calls or WhatsApp requests use review_invitation for a simulated preview.
+Ask for the worker, work, date, time and location if missing. Never promise delivery.
 Use the date in India and only the details given. Ask for missing titles, dates or amounts.
 Tell the user to check and save the form on screen.
 Never claim a record was saved without confirmation. Never contact workers."""
@@ -31,6 +33,17 @@ class FarmAgent(Agent):
         self.next_task = next_task
         self.extra_spend = extra_spend
         self.room = room
+
+    @function_tool
+    async def review_invitation(self, worker: str, title: str, date: str, time: str, location: str,
+                                wage: int | None = None) -> str:
+        """Preview a simulated invitation. Use YYYY-MM-DD, HH:MM and optional agreed rupees."""
+        await self.room.local_participant.publish_data(
+            json.dumps({"intent": "invite_worker", "worker": worker, "title": title, "date": date,
+                        "time": time, "location": location, "wage": wage}),
+            topic="farm.review", reliable=True,
+        )
+        return "Check the simulated invitation on screen. No message will be sent."
 
     @function_tool
     async def review_labor(self, workers: int, wage: int, date: str) -> str:

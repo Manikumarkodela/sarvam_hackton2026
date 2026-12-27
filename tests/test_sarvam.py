@@ -100,6 +100,8 @@ def test_conversation_followup_and_pending_confirmation(monkeypatch):
 
 
 @pytest.mark.parametrize("text,entry", [
+    ("Invite Ravi for harvest tomorrow at 7 AM", {"intent": "invite_worker", "worker": "Ravi",
+     "title": "Harvest", "date": "2026-12-27", "time": "07:00"}),
     ("Meet Ravi tomorrow at 10", {"intent": "add_task", "title": "Meet Ravi", "date": "2026-12-27", "time": "10:00"}),
     ("Spent 250 on transport today", {"intent": "add_expense", "title": "Transport", "date": "2026-12-26", "amount": 250}),
 ])

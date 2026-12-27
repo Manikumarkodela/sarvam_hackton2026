@@ -7,7 +7,8 @@ import {
 } from 'lucide-react'
 import { Button, Sheet } from './ui'
 import { Assistant } from './Assistant'
-import { crops, dateLabel, money, loadSchedule, taskOrder } from './data'
+import { crops, dateLabel, money, loadSchedule, taskOrder, taskDate } from './data'
+import { Invitation, replies } from './Invitation'
 import { EntryForm } from './EntryForm'
 import { Landing } from './Landing'
 import { OpeningStock } from './OpeningStock'
@@ -94,6 +95,28 @@ function App() {
     }
     return saveSchedule({ expenses: [{ ...entry, type: 'expense', detail: ['', ''] }, ...schedule.expenses] })
   }
+  function saveInvitation(entry) {
+    const normalize = value => value.trim().replace(/\s+/g, ' ').toLowerCase()
+    const matches = schedule.tasks.filter(task => !task.done && task.date === entry.date &&
+      normalize(task.title[lang]) === normalize(entry.title) && (!task.time || task.time === entry.time))
+    if (!dialog.task && matches.length > 1) {
+      return t('Choose the specific task from Tasks.', 'పనుల జాబితాలో సరైన పనిని ఎంచుకోండి.')
+    }
+    const existing = dialog.task || matches[0]
+    const task = existing || { title: [entry.title, entry.title], date: entry.date }
+    const invitations = task.invitations || []
+    if (invitations.some(item => normalize(item.worker) === normalize(entry.worker))) {
+      return t('This worker already has an invitation for this task.', 'ఈ పనికి ఇప్పటికే ఈ కూలీని ఆహ్వానించారు.')
+    }
+    const updated = { ...task, time: entry.time, invitations: [...invitations, entry] }
+    const tasks = existing ? schedule.tasks.map(item => item === existing ? updated : item) : [...schedule.tasks, updated]
+    if (!saveSchedule({ tasks: tasks.sort(taskOrder) })) return t('Could not save. Try again.', 'భద్రపరచలేకపోయాం. మళ్లీ ప్రయత్నించండి.')
+    navigate('tasks')
+  }
+  function simulateReply(task, invitation, status) {
+    const invitations = task.invitations.map(item => item === invitation ? { ...item, status } : item)
+    saveSchedule({ tasks: schedule.tasks.map(item => item === task ? { ...task, invitations } : item) })
+  }
   function navigate(id, fertilizer = false) {
     setVoice(false)
     setFilter(fertilizer)
@@ -171,6 +194,9 @@ function App() {
           {page !== 'expenses' && <Button variant="outline" onClick={() => setDialog({ intent: 'add_task' })}>
             <Plus size={18} />{t('Add task', 'పని జోడించండి')}
           </Button>}
+          {page === 'tasks' && <Button variant="outline" onClick={() => setDialog({ intent: 'invite_worker' })}>
+            <Users size={18} />{t('Invite worker', 'కూలీని ఆహ్వానించండి')}
+          </Button>}
           {page !== 'tasks' && <Button variant="outline" onClick={() => setDialog({ intent: 'add_expense' })}>
             <Plus size={18} />{t('Add expense', 'ఖర్చు జోడించండి')}
           </Button>}
@@ -202,14 +228,34 @@ function App() {
           </section>}
             {(home || page === 'tasks') && <section>
             {home && heading(t('Upcoming tasks', 'రాబోయే పనులు'), 'tasks')}
-            {taskList.map((task, i) => <label className="row cursor-pointer" key={i}>
+            {taskList.map((task, i) => <div key={i}>
+              <label className="row cursor-pointer">
               <input type="checkbox" checked={!!task.done} onChange={e => saveSchedule({
                 tasks: farm.tasks.map(item => item === task ? { ...item, done: e.target.checked } : item),
               })} />
               <div><strong dir="auto" className={task.done ? 'line-through' : ''}>{task.title[lang]}</strong>
                 <p><Clock3 size={15} />{dateLabel(task.date, lang)}{task.time && ' · ' + task.time}</p>
               </div>
-            </label>)}
+              </label>
+              {task.invitations?.map(invitation => <div className="mb-3" key={invitation.worker}>
+                <p className="font-semibold">Simulated · {invitation.worker}</p>
+                <details className="my-2">
+                  <summary className="cursor-pointer py-2">{t('View invitation', 'ఆహ్వానం చూడండి')}</summary>
+                  <p lang={invitation.language ? 'te' : 'en'}>{invitation.message}</p>
+                </details>
+                <label className="flex flex-wrap items-center gap-2">
+                  {t('Worker reply', 'కూలీ సమాధానం')}
+                  <select className="min-h-12 rounded-lg border border-line px-3" value={invitation.status}
+                    onChange={event => simulateReply(task, invitation, event.target.value)}>
+                    {replies.map(([id, en, te]) => <option key={id} value={id}>{t(en, te)}</option>)}
+                  </select>
+                </label>
+              </div>)}
+              {!task.done && task.date >= taskDate() && <Button variant="outline" className="mb-4"
+                onClick={() => setDialog({ intent: 'invite_worker', task })}>
+                <Users size={18} />{t('Invite worker', 'కూలీని ఆహ్వానించండి')}
+              </Button>}
+            </div>)}
             {!taskList.length && <p className="mt-4">{farm.tasks.length ? t('All tasks complete.', 'అన్ని పనులు పూర్తయ్యాయి.') : t('No tasks yet.', 'ఇంకా పనులు లేవు.')}</p>}
           </section>}
         </div>
@@ -248,7 +294,9 @@ function App() {
         <Button>{t('Continue', 'కొనసాగించండి')}</Button>
       </form>
     </Sheet>}
-    {dialog?.intent && <EntryForm draft={dialog} lang={lang} close={close} save={saveEntry} url={url} saveLedger={saveLedger} />}
+    {dialog?.intent === 'invite_worker'
+      ? <Invitation draft={dialog} crop={crops[crop]} lang={lang} close={close} save={saveInvitation} />
+      : dialog?.intent && <EntryForm draft={dialog} lang={lang} close={close} save={saveEntry} url={url} saveLedger={saveLedger} />}
     {dialog === 'stock' && <OpeningStock t={t} url={url} close={close} save={saveLedger} />}
   </div>
 }

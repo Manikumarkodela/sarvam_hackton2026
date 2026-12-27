@@ -51,7 +51,7 @@ export function startVoice({ url, nextTask, extraSpend, status, transcript, revi
   room.on(RoomEvent.DataReceived, (data, participant, _, topic) => {
     if (ended || !participant?.isAgent || topic !== 'farm.review') return
     const entry = JSON.parse(new TextDecoder().decode(data))
-    if (['add_task', 'add_expense', 'log_labor'].includes(entry.intent)) {
+    if (['add_task', 'add_expense', 'log_labor', 'invite_worker'].includes(entry.intent)) {
       stop()
       reviewEntry(entry)
       return
