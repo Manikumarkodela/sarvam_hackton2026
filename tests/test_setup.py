@@ -21,7 +21,7 @@ def test_vercel_startup(monkeypatch, tmp_path):
             ledger = await client.get("/api/farms/test-farm/chilli/rabi-2026")
             assert ledger.status_code == 200
             assert ledger.headers["X-Farm-Storage"] == "temporary"
-            assert ledger.json()["inventory"][0]["quantity"] == 40
+            assert ledger.json() == {"inventory": [], "history": [], "expenses": 0}
 
     asyncio.run(check())
 

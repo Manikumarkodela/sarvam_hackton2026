@@ -7,6 +7,7 @@ import httpx
 import pytest
 
 from app.main import app
+from app.db import transaction
 
 
 BASE = "/api/farms/test-farm/chilli/rabi-2026"
@@ -15,6 +16,14 @@ BASE = "/api/farms/test-farm/chilli/rabi-2026"
 @pytest.fixture
 def api(tmp_path, monkeypatch):
     monkeypatch.setenv("KISANMITRA_DB", str(tmp_path / "ledger.sqlite3"))
+    with transaction("test-farm", "chilli", "rabi-2026") as (db, scope):
+        db.execute("INSERT INTO inventory VALUES(?, 'urea', 40, 'kg', 28)", (scope,))
+        for amount in (280, 2400, 1250, 1600):
+            activity = db.execute(
+                "INSERT INTO activities(scope,date,type,item,quantity,unit) VALUES(?, '2026-01-01', 'labor', 'work', 1, 'day')",
+                (scope,),
+            )
+            db.execute("INSERT INTO expenses VALUES(?,?)", (activity.lastrowid, amount))
 
     async def request(method, path=BASE, **kwargs):
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
@@ -29,6 +38,19 @@ async def proposal(api, qty=5, **extra):
 
 def decision(p, action):
     return BASE + "/proposals/" + p.json()["id"] + "/" + action
+
+
+def test_blank_farm_and_opening_stock(api):
+    async def check():
+        path = BASE.replace("test-farm", "new-farm")
+        assert (await api("GET", path)).json() == {"inventory": [], "history": [], "expenses": 0}
+        stock = {"quantity": 40, "price": 28}
+        result = await api("POST", path + "/opening-stock", json=stock)
+        assert result.json()["expenses"] == 0
+        assert result.json()["inventory"][0]["quantity"] == 40
+        assert (await api("POST", path + "/opening-stock", json=stock)).status_code == 409
+        assert (await api("GET", path)).json() == result.json()
+    asyncio.run(check())
 
 
 def test_save_survives_new_connection(api):

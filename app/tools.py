@@ -16,6 +16,16 @@ def snapshot(db, scope):
     return {"inventory": inventory, "history": history, "expenses": sum(row["cost"] for row in history)}
 
 
+def opening_stock(db, scope, quantity, price):
+    inserted = db.execute(
+        "INSERT OR IGNORE INTO inventory(scope,item,quantity,unit,price) VALUES(?, 'urea', ?, 'kg', ?)",
+        (scope, quantity, price),
+    )
+    if not inserted.rowcount:
+        raise HTTPException(409, "Opening stock already recorded.")
+    return snapshot(db, scope)
+
+
 def available(db, scope, item, quantity):
     row = db.execute("SELECT * FROM inventory WHERE scope=? AND item=?", (scope,item)).fetchone()
     if not row or quantity > row["quantity"]:

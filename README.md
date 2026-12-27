@@ -6,24 +6,21 @@ Built for the **Sarvam Year-End Hackathon 2026** (Open Initiative).
 
 ## Try the assistant
 
-The app opens in English. Open **Languages** to switch between English and Telugu. Use **Set up now** to choose a crop and open the assistant. Tap the microphone to speak or the keyboard icon to type. Try asking “How much did I spend?” or “What is my next task?”
-
-The prototype uses sample records in the current browser tab. Reloading the page resets all changes.
+Select **Setup now**, choose a crop and a language, then press **Continue**. New farms start with no entries, zero expenses, no stock and no tasks. Tap the microphone to speak or **Type** to enter a question.
 
 ### Record a fertilizer application
 
-1. Open the assistant and select **Log urea use**.
-2. Enter **5 kg** and select **Review**. The sample farm starts with 40 kg of urea at ₹28 per kg. The assistant shows a cost of ₹140 and 35 kg remaining.
-3. Select **Confirm** to add the application to Farm memory, update stock and increase the season’s expenses by ₹140. Select **Cancel** to leave all three unchanged.
+1. Select **Add starting stock**, enter the actual quantity and price per kg, then review and confirm.
+2. Open **Type**, expand **Example questions**, and select **Log urea use**. For example, if you have 40 kg at Rs 28 per kg, entering 5 kg and selecting **Review** shows a cost of Rs 140 and 35 kg remaining.
+3. Select **Confirm** to add the application to History, update stock and increase the season’s expenses by ₹140. Select **Cancel** to leave all three unchanged.
 
 If the requested quantity exceeds available stock, the assistant explains how much is available and asks for a smaller quantity.
 
 ## What you can do today
 
-- **Farm memory** shows recent fieldwork and lets you filter by fertilizer use.
+- **History** shows recent fieldwork and lets you filter by fertilizer use.
 - **Expenses** shows the season total and individual costs.
 - **Tasks** lets you add work to the schedule and mark it complete.
-- **Workers** lets you approve a simulated invitation. The app sends no messages or calls.
 
 ## How it works
 

@@ -33,6 +33,18 @@ class FertilizerPreview(BaseModel):
 ledger = APIRouter(prefix="/api/farms/{farm}/{crop}/{season}")
 
 
+class OpeningStock(BaseModel):
+    model_config = {"extra": "forbid"}
+    quantity: int = Field(strict=True, gt=0, le=100000)
+    price: int = Field(strict=True, gt=0, le=1000000)
+
+
+@ledger.post("/opening-stock")
+def opening_stock(farm: str, crop: str, season: str, entry: OpeningStock):
+    with transaction(farm, crop, season) as (db, scope):
+        return tools.opening_stock(db, scope, entry.quantity, entry.price)
+
+
 @ledger.get("")
 def read_ledger(farm: str, crop: str, season: str, response: Response):
     response.headers["Cache-Control"] = "no-store"
