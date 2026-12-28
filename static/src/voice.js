@@ -1,6 +1,6 @@
 import { Room, RoomEvent, Track } from 'livekit-client'
 
-export function startVoice({ url, nextTask, extraSpend, status, transcript, review, reviewEntry, error }) {
+export function startVoice({ url, language, nextTask, extraSpend, status, transcript, review, reviewEntry, error }) {
   const room = new Room()
   const controller = new AbortController()
   const audio = new Set()
@@ -83,7 +83,7 @@ export function startVoice({ url, nextTask, extraSpend, status, transcript, revi
       method: 'POST',
       signal: controller.signal,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ farm, crop, season, next_task: nextTask, extra_spend: extraSpend }),
+      body: JSON.stringify({ farm, crop, season, language, next_task: nextTask, extra_spend: extraSpend }),
     })
     if (response.status === 429) return fail('rate')
     if (!response.ok) return fail(response.status === 503 ? 'credentials' : 'unavailable')

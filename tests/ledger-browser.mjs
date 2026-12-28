@@ -2,7 +2,10 @@
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 
-const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined })
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME_PATH || undefined,
+  args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+})
 try {
   const page = await browser.newPage({ viewport: { width: 375, height: 812 } })
   const yesterday = await page.evaluate(() => {
@@ -15,6 +18,16 @@ try {
     return route.fulfill({ json: { intent: 'log', ...fields } })
   })
   await page.route('**/api/assistant/speak', route => route.fulfill({ status: 503 }))
+  let speech
+  await page.routeWebSocket('**/api/assistant/stream?*', socket => {
+    speech = socket
+    socket.send(JSON.stringify({ limitSeconds: 25 }))
+  })
+  async function say(text) {
+    await button('Say yes or no').click()
+    await button('Stop').waitFor()
+    speech.send(JSON.stringify({ text, final: true }))
+  }
   await page.goto(process.env.BASE_URL || 'http://127.0.0.1:8000')
   const button = name => page.getByRole('button', { name, exact: true })
   await page.getByRole('heading', { name: 'What we do' }).waitFor()
@@ -70,7 +83,7 @@ try {
     await page.keyboard.press('Escape')
   }
   await checkStock(40)
-  async function review(withDate) {
+  async function review(withDate, remaining = 35) {
     await page.getByLabel('Type a question').click()
     const date = page.getByLabel('Application date')
     if (withDate) {
@@ -86,7 +99,7 @@ try {
     }
     await page.getByRole('spinbutton').fill('5')
     await page.getByRole('button', { name: 'Review', exact: true }).click()
-    await page.getByText('35 kg', { exact: true }).waitFor()
+    await page.getByText(remaining + ' kg', { exact: true }).waitFor()
     await page.getByText(yesterday, { exact: true }).waitFor()
   }
   await review(false)
@@ -94,7 +107,13 @@ try {
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
   await checkStock(40)
   await review(true)
-  await page.getByText('Confirm', { exact: true }).click()
+  await say('yes, but wait')
+  await page.getByText('Say only yes or no, or tap Confirm or Cancel.').waitFor()
+  await say('కాదు.')
+  await page.getByRole('dialog').waitFor({ state: 'hidden' })
+  await checkStock(40)
+  await review(true)
+  await say('అవును.')
   await page.getByText('Saved to your farm.').waitFor()
   await page.reload()
   await page.locator('.summaries').waitFor()
@@ -103,6 +122,11 @@ try {
   assert.match(summary, /₹140/)
   await page.locator('.columns').getByText('₹140', { exact: true }).waitFor()
   await page.locator('.columns').getByText(yesterday + ' · 5 kg', { exact: true }).waitFor()
+  await review(true, 30)
+  await button('Confirm').click()
+  await page.getByText('Saved to your farm.').waitFor()
+  await page.keyboard.press('Escape')
+  await checkStock(30)
   console.log('PASS Chrome: cancel, confirm, reload, history and totals')
 } finally {
   await browser.close()

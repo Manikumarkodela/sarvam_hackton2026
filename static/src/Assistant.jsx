@@ -40,6 +40,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
   const turns = useRef([])
   const voice = useRef(null)
   const request = useRef(null)
+  const deciding = useRef(false)
   const t = (en, te) => lang ? te : en
   const rateMessage = t('Too many requests. Wait a few minutes and try again.', 'చాలా అభ్యర్థనలు వచ్చాయి. కొన్ని నిమిషాల తర్వాత మళ్లీ ప్రయత్నించండి.')
   const playback = useRef(null)
@@ -78,10 +79,17 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
   }
 
   async function close() {
+    if (deciding.current) return
     voice.current?.()
+    mic.current?.abort()
+    generation.current++
+    playback.current?.pause()
+    setListening(false)
     setConversation([])
     turns.current = []
     if (proposal) {
+      deciding.current = true
+      setBusy(true)
       try {
         const r = await fetch(url + '/proposals/' + proposal.id + '/cancel', { method: 'POST' })
         if (!r.ok) throw new Error()
@@ -89,14 +97,13 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
         setOutcome('error')
         setReply(t('Could not cancel. Please retry.', 'రద్దు కాలేదు. మళ్లీ ప్రయత్నించండి.'))
         return
+      } finally {
+        deciding.current = false
+        setBusy(false)
       }
     }
     request.current?.abort()
     setBusy(false)
-    mic.current?.abort()
-    setListening(false)
-    generation.current++
-    playback.current?.pause()
     setWarning('')
     setOpen(false)
     setText('')
@@ -126,8 +133,8 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
       } else if (response.ok) {
         const data = await response.json()
         setProposal({ ...data, quantity: value })
-        answer(t(`Use ${value} ${data.unit} of ${data.item} on ${data.date} for ${money(data.cost)}?`,
-          `${data.date} · ${data.item} ${value} ${data.unit}. ఖర్చు ${data.cost} రూపాయలు. నమోదు చేయనా?`))
+        answer(t(`Save ${value} ${data.unit} of ${data.item} on ${data.date} for ${money(data.cost)}? ${data.remaining} ${data.unit} left. Tap the mic and say yes or no.`,
+          `${data.date} · ${data.item} ${value} ${data.unit}. ఖర్చు ${data.cost} రూపాయలు. మిగిలింది ${data.remaining} ${data.unit}. నమోదు చేయనా? మైక్ నొక్కి అవును లేదా కాదు చెప్పండి.`))
       } else throw new Error()
     } catch {
       if (controller.signal.aborted) return
@@ -138,7 +145,10 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
   }
 
   async function confirm() {
-    if (!proposal) return
+    if (!proposal || deciding.current) return
+    deciding.current = true
+    generation.current++
+    playback.current?.pause()
     setBusy(true)
     try {
       const r = await fetch(url + '/proposals/' + proposal.id + '/confirm', { method: 'POST' })
@@ -161,11 +171,21 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
       setOutcome('error')
       setReply(t('Could not verify the save. Retry Confirm.', 'నమోదు తనిఖీ కాలేదు. మళ్లీ నిర్ధారించండి.'))
     } finally {
+      deciding.current = false
       setBusy(false)
     }
   }
 
   async function ask(input) {
+    if (proposal) {
+      // Only an unambiguous, complete answer can resolve this proposal.
+      const decision = input.trim().toLowerCase().replace(/[.!।]+$/, '').trim()
+      if (['yes', 'అవును'].includes(decision)) return confirm()
+      if (['no', 'కాదు', 'వద్దు'].includes(decision)) return close()
+      setBusy(false)
+      answer(t('Say only yes or no, or tap Confirm or Cancel.', 'అవును లేదా కాదు మాత్రమే చెప్పండి. లేదా నిర్ధారించండి లేదా రద్దు నొక్కండి.'))
+      return
+    }
     request.current?.abort()
     const controller = new AbortController()
     request.current = controller
@@ -178,11 +198,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
       const action = await remote('intent', {
         text: input, language, pending: !!proposal, awaiting_quantity: !!quantity, history: turns.current,
       }, controller.signal)
-      if (proposal) {
-        if (action.intent === 'confirm') await confirm()
-        else if (action.intent === 'cancel') await close()
-        else answer(t('Say yes or no.', 'అవును లేదా వద్దు అని చెప్పండి.'))
-      } else if (['add_task', 'add_expense', 'log_labor', 'invite_worker'].includes(action.intent)) {
+      if (['add_task', 'add_expense', 'log_labor', 'invite_worker'].includes(action.intent)) {
         await close()
         reviewEntry(action)
       } else if (action.intent === 'log') {
@@ -256,7 +272,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
       return
     }
     voice.current = module.startVoice({
-      url, nextTask: next ? [next.title[lang], next.date, next.time].filter(Boolean).join(' ') : '',
+      url, language, nextTask: next ? [next.title[lang], next.date, next.time].filter(Boolean).join(' ') : '',
       extraSpend, status: setVoiceState, transcript: setConversation,
       error: code => setWarning(errors[code]),
       review: entry => {
@@ -327,10 +343,11 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
       context = new AudioContext({ sampleRate: 16000 })
       if (context.sampleRate !== 16000 || !context.audioWorklet) return fail('format')
       const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
-      socket = new WebSocket(protocol + '//' + location.host + '/api/assistant/stream?language=' + language + '&manual=' + manual)
+      const longRecording = manual && !proposal
+      socket = new WebSocket(protocol + '//' + location.host + '/api/assistant/stream?language=' + language + '&manual=' + longRecording)
       socket.onclose = () => fail('failed')
       socket.onmessage = event => {
-        if (finished) return
+        if (finished || version !== generation.current) return
         const result = JSON.parse(event.data)
         if (result.limitSeconds) {
           limitSeconds = result.limitSeconds
@@ -343,7 +360,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
           setText(transcript)
           if (result.final) completed = transcript
         }
-        if (result.done || (result.final && !manual)) {
+        if (result.done || (result.final && !longRecording)) {
           if (!completed) return fail('empty')
           abort()
           setListening(false)
@@ -377,7 +394,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
     }
   }
 
-  const label = t('Ask once', 'ఒక ప్రశ్న అడగండి')
+  const label = proposal ? t('Say yes or no', 'అవును లేదా కాదు చెప్పండి') : t('Ask once', 'ఒక ప్రశ్న అడగండి')
   const states = {
     connecting: t('Connecting…', 'కనెక్ట్ అవుతోంది…'),
     listening: t('Listening…', 'వింటున్నాను…'),
@@ -412,7 +429,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
         </div>}
         <div role="status" aria-atomic="true" className="mb-4">
           {text && <p className="mb-2 text-muted" dir="auto">{text}</p>}
-          {(!proposal || busy || listening || outcome) && <div className={`response ${outcome}`}>
+          {(!proposal || busy || listening || outcome || reply) && <div className={`response ${outcome}`}>
             {StatusIcon && <StatusIcon aria-hidden="true" size={23} />}
             <p dir="auto">{status || question}</p>
           </div>}

@@ -29,6 +29,23 @@ def test_voice_review_preserves_application_date(monkeypatch, tmp_path):
     asyncio.run(check())
 
 
+def test_worker_uses_selected_language_from_start(monkeypatch):
+    stt = Mock()
+    tts = Mock()
+    monkeypatch.setattr(voice.sarvam, "STTRealtime", stt)
+    monkeypatch.setattr(voice.sarvam, "TTS", tts)
+    monkeypatch.setattr(voice.sarvam, "LLM", Mock())
+    session = Mock()
+    session.start = AsyncMock()
+    monkeypatch.setattr(voice, "AgentSession", Mock(return_value=session))
+    ctx = Mock()
+    ctx.job.metadata = json.dumps({"language": "te-IN"})
+    asyncio.run(voice.entrypoint(ctx))
+    assert stt.call_args.kwargs["language"] == "te-IN"
+    assert tts.call_args.kwargs["target_language_code"] == "te-IN"
+    assert "te-IN" in session.start.call_args.kwargs["agent"].instructions
+
+
 def test_token_is_scoped_to_one_microphone_room(monkeypatch):
     monkeypatch.setenv("LIVEKIT_URL", "wss://test.invalid")
     monkeypatch.setenv("LIVEKIT_API_KEY", "test")
@@ -48,6 +65,11 @@ def test_token_is_scoped_to_one_microphone_room(monkeypatch):
         dispatch = claims.room_config.agents[0]
         assert dispatch.agent_name == "kisanmitra"
         assert json.loads(dispatch.metadata)["scope"] == list(body.values())
+        assert json.loads(dispatch.metadata)["language"] == "en-IN"
+        telugu = client.post("/api/voice/token", json={**body, "language": "te-IN"})
+        claims = api.TokenVerifier().verify(telugu.json()["token"])
+        assert json.loads(claims.room_config.agents[0].metadata)["language"] == "te-IN"
+        assert client.post("/api/voice/token", json={**body, "language": "invalid"}).status_code == 422
         assert client.post("/api/voice/token", json=body, headers={"Origin": "https://other.invalid"}).status_code == 403
         monkeypatch.delenv("LIVEKIT_API_SECRET")
         assert client.post("/api/voice/token", json=body).status_code == 503

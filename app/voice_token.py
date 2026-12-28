@@ -1,6 +1,7 @@
 import json
 import os
 from datetime import timedelta
+from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -12,6 +13,7 @@ router = APIRouter()
 
 class VoiceRequest(BaseModel):
     farm: UUID
+    language: Literal["en-IN", "te-IN"] = "en-IN"
     crop: str = Field(pattern=r"^[a-z][a-z0-9-]{0,49}$")
     season: str = Field(pattern=r"^[a-z0-9-]{1,40}$")
     next_task: str = Field(default="", max_length=300)
@@ -32,7 +34,7 @@ def voice_token(body: VoiceRequest, request: Request, response: Response):
         raise HTTPException(503, "Voice mode needs LiveKit and Sarvam credentials on the server.")
     room = "farm-" + uuid4().hex
     metadata = json.dumps({"scope": [str(body.farm), body.crop, body.season], "next_task": body.next_task,
-                           "extra_spend": body.extra_spend})
+                           "extra_spend": body.extra_spend, "language": body.language})
     dispatch = api.RoomAgentDispatch(agent_name=AGENT_NAME, metadata=metadata)
     grant = api.VideoGrants(room_join=True, room=room, can_publish=True,
                             can_publish_sources=["microphone"], can_subscribe=True, can_publish_data=False)
