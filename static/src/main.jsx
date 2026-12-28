@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ledgerUrl, viewOf } from './ledger'
 import { createRoot } from 'react-dom/client'
 import {
@@ -30,8 +30,46 @@ function hasProfile(profile) {
   return !!(profile.name && profile.phone && profile.farm && profile.area && profile.areaUnit)
 }
 
+function LanguageMenu({ lang, select }) {
+  const menu = useRef(null)
+  useEffect(() => {
+    const dismiss = event => {
+      if (!menu.current.contains(event.target)) menu.current.open = false
+    }
+    document.addEventListener('pointerdown', dismiss)
+    return () => document.removeEventListener('pointerdown', dismiss)
+  }, [])
+  return <details ref={menu} className="language-menu"
+    onBlur={event => {
+      if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
+    }}
+    onKeyDown={event => {
+      if (event.key === 'Escape' && menu.current.open) {
+        event.stopPropagation()
+        menu.current.open = false
+        menu.current.querySelector('summary').focus()
+      }
+    }}>
+    <summary>{lang ? 'భాష' : 'Language'}<ChevronDown size={16} aria-hidden="true" /></summary>
+    <div className="language-options">
+      {['English', 'తెలుగు'].map((name, index) => <button key={name} lang={index ? 'te' : 'en'}
+        aria-pressed={lang === index} onClick={() => {
+          menu.current.open = false
+          menu.current.querySelector('summary').focus()
+          select(index)
+        }}>
+        {name}{lang === index && <Check size={18} aria-hidden="true" />}
+      </button>)}
+    </div>
+  </details>
+}
+
 function App() {
   const [lang, setLang] = useState(() => Number(localStorage.getItem('agrivo.language') === 'te'))
+  useEffect(() => {
+    document.documentElement.lang = lang ? 'te' : 'en'
+    document.title = lang ? 'agrivo | పొలం సహాయకుడు' : 'agrivo | Farm assistant'
+  }, [lang])
   const [crop, setCrop] = useState(() => Math.max(0, crops.findIndex(([name]) => name === localStorage.getItem('agrivo.crop'))))
   const profile = readProfile(crop)
   const configured = hasProfile(profile)
@@ -189,6 +227,14 @@ function App() {
     requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView())
   }
   const headerLinks = links.map(([id, label]) => <button key={id} onClick={() => follow(id)}>{label}</button>)
+  const navigation = <>
+    {headerLinks}
+    <button onClick={() => setDialog('video')}>{t('Video', 'వీడియో')}</button>
+    <LanguageMenu lang={lang} select={value => {
+      selectLanguage(value)
+      close()
+    }} />
+  </>
   const setupLabel = t('Setup now', 'ఇప్పుడే ప్రారంభించండి')
   function openFarm() {
     if (configured) return navigate('home')
@@ -203,9 +249,8 @@ function App() {
         <a href="#landing" className="brand" onClick={() => navigate('landing')}>
           <img src="/agrivo.png" width="44" height="44" alt="" />agrivo
         </a>
-        <nav className="header-links" aria-label={t('About agrivo', 'agrivo గురించి')}>{headerLinks}</nav>
-        {!home && (configured ? <Button className="setup-button" onClick={() => navigate('home')}>{t('My farm', 'నా పొలం')}</Button> :
-          <Button className="setup-button" onClick={openFarm}>{setupLabel}</Button>)}
+        <nav className="header-links" aria-label={t('About agrivo', 'agrivo గురించి')}>{navigation}</nav>
+        <Button className="setup-button" onClick={openFarm}>{configured ? t('My farm', 'నా పొలం') : setupLabel}</Button>
         <button className="header-menu" aria-label={t('Menu', 'మెనూ')} aria-expanded={dialog === 'menu'}
           onClick={() => setDialog('menu')}><Menu size={22} /></button>
     </header>
@@ -219,7 +264,7 @@ function App() {
         <Button variant="outline" onClick={() => setDialog('setup')}>{t('Settings', 'సెట్టింగులు')}</Button>
         {home && profile.farm && <strong className="w-full">{profile.farm} · {profile.area} {profile.areaUnit}</strong>}
       </div>
-      {home && <Assistant {...{ lang, farm, total, url, extraSpend }} save={saveLedger}
+      {home && <Assistant key={lang} {...{ lang, farm, total, url, extraSpend }} save={saveLedger}
         open={voice} setOpen={setVoice} reviewEntry={draft => { setVoice(false); setDialog(draft) }} />}
       <div className="wrap content">
         {home && <div className="summaries">
@@ -359,10 +404,7 @@ function App() {
       </button>)}
     </Sheet>}
     {dialog === 'menu' && <Sheet title={t('Menu', 'మెనూ')} close={close}>
-      <div className="menu-links">{headerLinks}
-        <button onClick={() => setDialog('video')}>{t('Video', 'వీడియో')}</button>
-        <button onClick={openFarm}>{t('My farm', 'నా పొలం')}</button>
-      </div>
+      <div className="menu-links">{navigation}</div>
     </Sheet>}
     {dialog === 'video' && <Sheet title={t('Video', 'వీడియో')} close={close}>
       <video controls playsInline preload="metadata" className="w-full" src="/agrivo-demo.webm">
