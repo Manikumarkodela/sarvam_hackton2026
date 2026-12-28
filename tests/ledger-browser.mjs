@@ -5,7 +5,15 @@ import { chromium } from 'playwright'
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined })
 try {
   const page = await browser.newPage({ viewport: { width: 375, height: 812 } })
-  await page.route('**/api/assistant/intent', route => route.fulfill({ json: { intent: 'log' } }))
+  const yesterday = await page.evaluate(() => {
+    const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata' }).format(new Date())
+    return new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10)
+  })
+  await page.route('**/api/assistant/intent', route => {
+    const { text } = route.request().postDataJSON()
+    const fields = text.includes('yesterday') ? { item: 'dap', date: yesterday } : {}
+    return route.fulfill({ json: { intent: 'log', ...fields } })
+  })
   await page.route('**/api/assistant/speak', route => route.fulfill({ status: 503 }))
   await page.goto(process.env.BASE_URL || 'http://127.0.0.1:8000')
   const button = name => page.getByRole('button', { name, exact: true })
@@ -62,20 +70,30 @@ try {
     await page.keyboard.press('Escape')
   }
   await checkStock(40)
-  async function review() {
+  async function review(withDate) {
     await page.getByLabel('Type a question').click()
-    await page.getByText('Example questions').click()
-    await page.getByText('Log fertilizer use', { exact: true }).click()
-    await page.locator('[role=dialog] select').selectOption('dap')
+    const date = page.getByLabel('Application date')
+    if (withDate) {
+      await page.getByLabel('What would you like to know?').fill('I used DAP yesterday')
+      await button('Ask').click()
+      assert.equal(await date.inputValue(), yesterday)
+    } else {
+      await page.getByText('Example questions').click()
+      await page.getByText('Log fertilizer use', { exact: true }).click()
+      await page.locator('[role=dialog] select').selectOption('dap')
+      assert.equal(await date.inputValue(), '')
+      await date.fill(yesterday)
+    }
     await page.getByRole('spinbutton').fill('5')
     await page.getByRole('button', { name: 'Review', exact: true }).click()
     await page.getByText('35 kg', { exact: true }).waitFor()
+    await page.getByText(yesterday, { exact: true }).waitFor()
   }
-  await review()
+  await review(false)
   await page.getByText('Cancel', { exact: true }).click()
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
   await checkStock(40)
-  await review()
+  await review(true)
   await page.getByText('Confirm', { exact: true }).click()
   await page.getByText('Saved to your farm.').waitFor()
   await page.reload()
@@ -84,6 +102,7 @@ try {
   await checkStock(35)
   assert.match(summary, /₹140/)
   await page.locator('.columns').getByText('₹140', { exact: true }).waitFor()
+  await page.locator('.columns').getByText(yesterday + ' · 5 kg', { exact: true }).waitFor()
   console.log('PASS Chrome: cancel, confirm, reload, history and totals')
 } finally {
   await browser.close()

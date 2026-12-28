@@ -70,6 +70,20 @@ def test_save_survives_new_connection(api):
     asyncio.run(check())
 
 
+def test_fertilizer_application_date(api, monkeypatch):
+    monkeypatch.setattr("app.tools.today", lambda: datetime(2026, 1, 2).date())
+
+    async def check():
+        assert (await proposal(api, entry_date="2026-01-03")).status_code == 422
+        p = await proposal(api, entry_date="2026-01-01")
+        assert p.json()["date"] == "2026-01-01"
+        await api("POST", decision(p, "confirm"))
+        history = (await api("GET")).json()["history"]
+        assert history[0]["date"] == "2026-01-01"
+        assert history[0]["item"] == "urea"
+    asyncio.run(check())
+
+
 def test_labor_review_and_confirmation(api):
     async def check():
         before = (await api("GET")).json()

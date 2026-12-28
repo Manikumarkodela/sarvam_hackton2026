@@ -1,9 +1,32 @@
+import asyncio
 import json
+from datetime import date
+from unittest.mock import AsyncMock, Mock
 
 from fastapi.testclient import TestClient
 from livekit import api
 
 from app.main import app
+from app import voice
+
+
+def test_voice_review_preserves_application_date(monkeypatch, tmp_path):
+    monkeypatch.setenv("KISANMITRA_DB", str(tmp_path / "voice.sqlite3"))
+    monkeypatch.setattr(voice, "today", lambda: date(2026, 1, 1))
+    scope = ("test", "rice", "rabi-2026")
+    with voice.transaction(*scope) as (db, farm):
+        voice.tools.opening_stock(db, farm, 40, 28, "urea", "fertilizer", "kg")
+    room = Mock()
+    publish = room.local_participant.publish_data = AsyncMock()
+    agent = voice.FarmAgent(scope, None, room)
+
+    async def check():
+        await agent.review_fertilizer("urea", "kg", 5, "")
+        publish.assert_not_awaited()
+        await agent.review_fertilizer("urea", "kg", 5, "yesterday")
+        assert json.loads(publish.await_args.args[0])["date"] == "2025-12-31"
+
+    asyncio.run(check())
 
 
 def test_token_is_scoped_to_one_microphone_room(monkeypatch):

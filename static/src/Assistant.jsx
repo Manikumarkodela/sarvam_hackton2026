@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, CircleAlert, Keyboard, LoaderCircle, Mic, Square, Volume2, X, Check } from 'lucide-react'
 import { Button, Sheet } from './ui'
-import { money } from './data'
+import { money, taskDate } from './data'
 import { VoiceOrb } from './VoiceOrb'
 
 
@@ -27,6 +27,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
   const [reply, setReply] = useState('')
   const [outcome, setOutcome] = useState('')
   const [quantity, setQuantity] = useState('')
+  const [date, setDate] = useState('')
   const [item, setItem] = useState('')
   const fertilizers = farm.inventory.filter(row => row.category === 'fertilizer')
   const product = fertilizers.find(row => row.item === item)
@@ -103,10 +104,11 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
     setOutcome('')
     setItem('')
     setQuantity('')
+    setDate('')
     setProposal(null)
   }
 
-  async function preview(value, selected = product) {
+  async function preview(value, selected, entryDate) {
     const controller = new AbortController()
     request.current = controller
     setBusy(true)
@@ -116,7 +118,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
         method: 'POST',
         signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ item: selected.item, quantity: Number(value), entry_date: 'today' }),
+        body: JSON.stringify({ item: selected.item, quantity: Number(value), entry_date: entryDate }),
       })
       if (response.status === 409) {
         const { detail } = await response.json()
@@ -153,6 +155,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
       setProposal(null)
       setItem('')
       setQuantity('')
+      setDate('')
       answer(t('Saved to your farm.', 'మీ పొలంలో నమోదు చేశాను.'), 'success')
     } catch {
       setOutcome('error')
@@ -186,11 +189,14 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
         const selected = action.item ? fertilizers.find(row => row.item === action.item.trim().toLowerCase()) : product
         setItem(selected?.item || '')
         const valid = selected && action.unit === selected.unit && action.quantity
+        const entryDate = action.date || ''
+        setDate(entryDate)
         setQuantity(String(valid || 0))
-        if (valid) await preview(valid, selected)
+        if (valid && entryDate) await preview(valid, selected, entryDate)
         else if (!fertilizers.length) answer(t('Add fertilizer stock first.', 'ముందుగా ఎరువు నిల్వ జోడించండి.'))
         else if (!selected) answer(t('Which fertilizer did you use?', 'ఏ ఎరువు వేశారు?'))
-        else answer(t(`How many ${selected.unit} of ${selected.item} today?`, `ఈ రోజు ${selected.item} ఎన్ని ${selected.unit} వేశారు?`))
+        else if (!valid) answer(t(`How many ${selected.unit} of ${selected.item} did you use?`, `${selected.item} ఎన్ని ${selected.unit} వేశారు?`))
+        else answer(t('When did you apply the fertilizer?', 'ఎరువు ఎప్పుడు వేశారు?'))
       } else {
         const replies = {
           spend: t(`Total expenses are ${money(total)}.`, `మొత్తం ఖర్చు ${total} రూపాయలు.`),
@@ -255,7 +261,13 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
       error: code => setWarning(errors[code]),
       review: entry => {
         const selected = fertilizers.find(row => row.item === entry.item && row.unit === entry.unit)
-        if (selected) preview(entry.quantity, selected)
+        if (selected) {
+          setItem(selected.item)
+          setQuantity(String(entry.quantity))
+          setDate(entry.date || '')
+          if (entry.date) preview(entry.quantity, selected, entry.date)
+          else answer(t('When did you apply the fertilizer?', 'ఎరువు ఎప్పుడు వేశారు?'))
+        }
       },
       reviewEntry: async draft => { await close(); reviewEntry(draft) },
     })
@@ -419,7 +431,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
             <Button disabled={busy || listening} onClick={confirm}><Check size={20} />{t('Confirm', 'నిర్ధారించండి')}</Button>
             <Button disabled={busy} variant="outline" onClick={close}><X size={20} />{t('Cancel', 'రద్దు')}</Button>
           </div>
-        </> : quantity ? <form onSubmit={event => { event.preventDefault(); preview(quantity) }}>
+        </> : quantity ? <form onSubmit={event => { event.preventDefault(); preview(quantity, product, date) }}>
           <label>{t('Fertilizer', 'ఎరువు')}<select required value={item} onChange={event => {
             setItem(event.target.value)
             setQuantity('0')
@@ -427,7 +439,11 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
             <option value="" disabled>{t('Choose fertilizer', 'ఎరువు ఎంచుకోండి')}</option>
             {fertilizers.map(row => <option key={row.item} value={row.item}>{row.item} · {row.quantity} {row.unit}</option>)}
           </select></label>
-          {product && <label>{t('Used today', 'ఈ రోజు వాడినది')} ({product.unit}) · {money(product.price)}/{product.unit}
+          <label>{t('Application date', 'ఎరువు వేసిన తేదీ')}
+            <input type="date" required max={taskDate()} value={date} disabled={busy || listening}
+              onChange={event => setDate(event.target.value)} />
+          </label>
+          {product && <label>{t('Quantity used', 'వాడిన పరిమాణం')} ({product.unit}) · {money(product.price)}/{product.unit}
             <input type="number" min="1" step="1" required disabled={busy || listening} value={quantity === '0' ? '' : quantity} onChange={e => setQuantity(e.target.value || '0')} />
           </label>}
           <Button disabled={!product || busy || listening}>{t('Review', 'చూడండి')}</Button>

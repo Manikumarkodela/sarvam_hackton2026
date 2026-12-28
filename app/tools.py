@@ -1,4 +1,5 @@
-from datetime import date
+import re
+from datetime import date, timedelta
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -37,6 +38,27 @@ def available(db, scope, item, quantity):
     return row
 
 
+def fertilizer_date(text, current):
+    """Resolve an explicit application date, leaving ambiguous dates for review."""
+    dates = set()
+    for word, offset in (("today", 0), ("yesterday", -1), ("tomorrow", 1)):
+        if re.search(rf"\b{word}\b", text, re.IGNORECASE):
+            dates.add(current + timedelta(days=offset))
+    for word, offset in (("నిన్న", -1), ("ఈ రోజు", 0), ("ఈరోజు", 0), ("రేపు", 1)):
+        if word in text:
+            dates.add(current + timedelta(days=offset))
+    for value in re.findall(r"\b\d{4}-\d{2}-\d{2}\b", text):
+        try:
+            dates.add(date.fromisoformat(value))
+        except ValueError:
+            return None
+    if len(dates) == 1:
+        day = dates.pop()
+        if day <= current:
+            return day.isoformat()
+    return None
+
+
 def preview(db, scope, item, quantity, entry_date):
     if item == "labor":
         raise HTTPException(422, "Use the labor preview for wages.")
@@ -44,6 +66,8 @@ def preview(db, scope, item, quantity, entry_date):
     if row["category"] != "fertilizer":
         raise HTTPException(422, "Only fertilizer applications can be recorded here.")
     when = today() if entry_date == "today" else date.fromisoformat(entry_date)
+    if when > today():
+        raise HTTPException(422, "Choose the date the fertilizer was applied.")
     token = uuid4().hex
     db.execute("INSERT INTO proposals VALUES(?,?,?,?,?,?,'pending')",
                (token, scope, when.isoformat(), item, quantity, row["price"]))

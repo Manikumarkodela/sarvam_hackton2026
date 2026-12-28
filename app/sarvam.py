@@ -11,6 +11,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request, WebSocket
 from pydantic import BaseModel, Field, ValidationError
 from .db import today
+from .tools import fertilizer_date
 
 router = APIRouter(prefix="/api/assistant")
 Language = Literal["en-IN", "te-IN"]
@@ -106,7 +107,7 @@ async def intent(query: Query):
              "Use date in YYYY-MM-DD and time as HH:MM in 24-hour format when specified. "
              "Omit unknown fields. The user will review the form before saving. "
              "For stock, provide the product name in item if specified. For log, extract the fertilizer name "
-             "in item and the explicit whole quantity and unit only for use today. Ask about other dates. "
+             "in item and the explicit whole quantity and unit. Use log even if the date or quantity is missing. "
              "For fertilizer dose or agronomy questions use advice. "
              "Choose confirm only for explicit unconditional agreement to the pending entry. "
              "For negation choose cancel. Never guess fields.")
@@ -129,7 +130,9 @@ async def intent(query: Query):
         if function["name"] != "route":
             raise ValueError()
         action = Action.model_validate(json.loads(function["arguments"]))
-        if action.intent in ("add_task", "add_expense", "log_labor", "invite_worker"):
+        if action.intent == "log":
+            action.date = fertilizer_date(query.text, current)
+        elif action.intent in ("add_task", "add_expense", "log_labor", "invite_worker"):
             action.date = explicit_day(query.text, current) or action.date
         return action
     except (KeyError, IndexError, ValueError, TypeError, ValidationError):

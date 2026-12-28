@@ -117,6 +117,29 @@ def test_new_entry_review(monkeypatch, text, entry):
         assert all(result.json()[key] == value for key, value in entry.items())
 
 
+@pytest.mark.parametrize("text,expected", [
+    ("I used urea yesterday", "2025-12-31"),
+    ("నిన్న యూరియా వేశాను", "2025-12-31"),
+    ("I used 5 kg of urea today", "2026-01-01"),
+    ("I used urea on 2025-12-20", "2025-12-20"),
+    ("I used urea", None),
+    ("I used urea yesterday or today", None),
+    ("I used urea tomorrow", None),
+])
+def test_fertilizer_date_from_request(monkeypatch, text, expected):
+    monkeypatch.setattr(sarvam, "today", lambda: date(2026, 1, 1))
+    # A model-supplied default must never replace the farmer's date.
+    arguments = json.dumps({"intent": "log", "item": "urea", "date": "2026-01-01"})
+    service = AsyncMock(return_value={"choices": [{"message": {"tool_calls": [
+        {"function": {"name": "route", "arguments": arguments}}
+    ]}}]})
+    monkeypatch.setattr(sarvam, "call", service)
+    with TestClient(app) as client:
+        result = client.post("/api/assistant/intent", json={"text": text, "language": "en-IN"})
+        assert result.status_code == 200
+        assert result.json()["date"] == expected
+
+
 def test_weekday_resolution():
     assert sarvam.explicit_day("Meet the workers next Monday", date(2026, 12, 26)) == "2026-12-28"
 
