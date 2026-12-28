@@ -144,6 +144,27 @@ def test_scope_and_input_validation(api):
     asyncio.run(check())
 
 
+def test_restock_and_reprice(api):
+    async def run():
+        path = BASE + "/stock-update"
+        update = dict(item="urea", expected_quantity=40, expected_price=28, added=10, price=30)
+        before = (await api("GET")).json()
+        assert (await api("POST", path + "/preview", json=update)).json() == {"quantity": 50, "price": 30}
+        assert (await api("GET")).json() == before
+        assert (await api("PUT", path, json=dict(update, added=-1))).status_code == 422
+        pending = await proposal(api)
+        saved = (await api("PUT", path, json=update)).json()
+        assert saved["inventory"][0]["quantity"] == 50
+        assert saved["history"] == before["history"]
+        assert saved["expenses"] == before["expenses"]
+        assert (await api("PUT", path, json=update)).status_code == 409
+        assert (await api("POST", decision(pending, "confirm"))).status_code == 409
+        assert (await proposal(api)).json()["cost"] == 150
+        correction = dict(update, expected_quantity=50, expected_price=30, added=0, price=25)
+        assert (await api("PUT", path, json=correction)).json()["inventory"][0]["price"] == 25
+    asyncio.run(run())
+
+
 def test_price_change_requires_fresh_review(api, tmp_path):
     async def check():
         p = await proposal(api)

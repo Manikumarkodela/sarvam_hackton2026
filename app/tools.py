@@ -23,6 +23,22 @@ def snapshot(db, scope):
     return result
 
 
+def update_stock(db, scope, item, expected_quantity, expected_price, added, price, confirm):
+    quantity = expected_quantity + added
+    if quantity > 100000 or (not added and price == expected_price):
+        raise HTTPException(422, "Invalid stock update.")
+    current = db.execute(
+        "SELECT quantity, price FROM inventory WHERE scope=? AND item=?", (scope, item)
+    ).fetchone()
+    if not current or tuple(current) != (expected_quantity, expected_price):
+        raise HTTPException(409, "Stock changed. Review again.")
+    if not confirm:
+        return {"quantity": quantity, "price": price}
+    db.execute("UPDATE inventory SET quantity=?, price=? WHERE scope=? AND item=?",
+               (quantity, price, scope, item))
+    return snapshot(db, scope)
+
+
 def set_threshold(db, scope, item, threshold):
     if not db.execute("SELECT 1 FROM inventory WHERE scope=? AND item=?", (scope, item)).fetchone():
         raise HTTPException(404, "Unknown product.")

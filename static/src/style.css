@@ -241,6 +241,19 @@ h2 { font-size: 1.3rem; font-weight: 700; line-height: 1.5; }
 .row p { display: flex; flex-wrap: wrap; gap: 6px; color: var(--color-muted); margin-top: 3px; }
 .row .symbol { width: 32px; }
 .row > strong { max-width: 40%; }
+.row.stock-product {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 16px;
+  border: 1px solid var(--color-line);
+  border-radius: 16px;
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+.stock-product > strong { max-width: none; font-size: 1.2rem; }
+.stock-product dt { color: var(--color-muted); }
+.stock-product dd { font-size: 1.25rem; font-weight: 700; }
+.stock-product [role=status] { color: #9c2517; font-size: 1rem; }
 input[type=checkbox] { flex-shrink: 0; width: 26px; height: 26px; accent-color: var(--color-primary); }
 form input, form textarea, .sheet form select {
   width: 100%;

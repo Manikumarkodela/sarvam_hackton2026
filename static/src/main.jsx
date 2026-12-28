@@ -11,7 +11,7 @@ import { crops, dateLabel, money, loadSchedule, taskOrder, taskDate } from './da
 import { Invitation, replies } from './Invitation'
 import { EntryForm } from './EntryForm'
 import { Landing } from './Landing'
-import { OpeningStock, categories } from './OpeningStock'
+import { OpeningStock, categories, StockUpdate } from './OpeningStock'
 import './style.css'
 import './header.css'
 
@@ -350,17 +350,31 @@ function App() {
       </div>
     </Sheet>}
     {dialog === 'inventory' && <Sheet title={t('Farm stock', 'పొలం నిల్వ')} close={close}>
-      {Object.entries(categories).map(([id, label]) => <section key={id}>
-        <h2>{t(...label)}</h2>
-        {farm.inventory.filter(row => row.category === id).map(row => <div className="row" key={row.item}>
-          <div className="grow"><strong>{row.item}</strong><p>{row.quantity} {row.unit} · {money(row.price)}/{row.unit}</p></div>
-          <Button variant="outline" onClick={() => setDialog({ limit: row })}>
-            {t('Low stock alert', 'తక్కువ నిల్వ హెచ్చరిక')}{row.threshold ? ' · ' + row.threshold + ' ' + row.unit : ''}
-          </Button>
-        </div>)}
-      </section>)}
-      <Button onClick={() => setDialog('stock')}>{t('Add starting stock', 'ప్రారంభ నిల్వ జోడించండి')}</Button>
+      {!farm.inventory.length && <p>{t('Add a product to track its quantity and unit price.', 'నిల్వ, ధర తెలుసుకోవడానికి ఉత్పత్తిని జోడించండి.')}</p>}
+      {Object.entries(categories).map(([id, label]) => {
+        const products = farm.inventory.filter(row => row.category === id)
+        if (!products.length) return null
+        return <section key={id} className="mb-5">
+          <h2 className="mb-2 font-semibold text-muted">{t(...label)}</h2>
+          {products.map(row => <div className="row stock-product" key={row.item}>
+            <strong className="capitalize">{row.item}</strong>
+            <dl className="grid grid-cols-2 gap-3 tabular-nums">
+              <div><dt>{t('Remaining', 'మిగిలిన నిల్వ')}</dt><dd>{row.quantity} {row.unit}</dd></div>
+              <div><dt>{t('Unit price', 'యూనిట్ ధర')}</dt><dd>{money(row.price)}/{row.unit}</dd></div>
+            </dl>
+            {row.threshold && row.quantity < row.threshold && <strong role="status">{t('Low stock', 'తక్కువ నిల్వ')}</strong>}
+            <div className="flex flex-wrap gap-2">
+              <Button className="grow" onClick={() => setDialog({ update: row })}>{t('Update stock', 'నిల్వ మార్చండి')}</Button>
+              <Button className="grow" variant="outline" onClick={() => setDialog({ limit: row })}>
+                {t('Low stock alert', 'తక్కువ నిల్వ హెచ్చరిక')}{row.threshold ? ' · ' + row.threshold + ' ' + row.unit : ''}
+              </Button>
+            </div>
+          </div>)}
+        </section>
+      })}
+      <Button className="mt-4 w-full" variant="outline" onClick={() => setDialog('stock')}><Plus size={18}/>{t('Add starting stock', 'ప్రారంభ నిల్వ జోడించండి')}</Button>
     </Sheet>}
+    {dialog?.update && <StockUpdate row={dialog.update} t={t} url={url} save={saveLedger} close={close} />}
     {dialog?.limit && <Sheet title={t('Low stock alert', 'తక్కువ నిల్వ హెచ్చరిక')} close={close}>
       <form onSubmit={event => {
         event.preventDefault()

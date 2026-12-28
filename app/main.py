@@ -57,6 +57,22 @@ def read_ledger(farm: str, crop: str, season: str, response: Response):
         return tools.snapshot(db, scope)
 
 
+class StockUpdate(BaseModel):
+    model_config = {"extra": "forbid"}
+    item: str = Field(min_length=1, max_length=80, pattern=r"\S")
+    expected_quantity: int = Field(strict=True, ge=0, le=100000)
+    expected_price: int = Field(strict=True, gt=0, le=1000000)
+    added: int = Field(strict=True, ge=0, le=100000)
+    price: int = Field(strict=True, gt=0, le=1000000)
+
+
+@ledger.post("/stock-update/preview")
+@ledger.put("/stock-update")
+def stock_update(farm: str, crop: str, season: str, entry: StockUpdate, request: Request):
+    with transaction(farm, crop, season) as (db, scope):
+        return tools.update_stock(db, scope, **entry.model_dump(), confirm=request.method == "PUT")
+
+
 class StockLimit(BaseModel):
     item: str = Field(min_length=1, max_length=80, pattern=r"\S")
     threshold: int | None = Field(strict=True, gt=0, le=100000)
