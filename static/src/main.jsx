@@ -336,9 +336,9 @@ function App() {
           </nav>
         </div>
         <div className="mt-6 flex flex-wrap items-center justify-between gap-x-4 border-t border-paper/25 pt-4">
-          <a href="/agrivo-demo.webm" className="inline-flex items-center gap-2 font-semibold">
+          <button onClick={() => setDialog('video')} className="inline-flex items-center gap-2 font-semibold">
             <PlayCircle size={20} aria-hidden="true" />{t('Watch demo video', 'డెమో వీడియో చూడండి')}
-          </a>
+          </button>
           <a href="#top" className="inline-flex items-center gap-2 font-semibold text-lime">
             {t('Back to top', 'పైకి వెళ్లండి')}<ArrowUp size={18} aria-hidden="true" />
           </a>
@@ -365,7 +365,9 @@ function App() {
       </div>
     </Sheet>}
     {dialog === 'video' && <Sheet title={t('Video', 'వీడియో')} close={close}>
-      <video controls playsInline preload="metadata" className="w-full" src="/agrivo-demo.webm" />
+      <video controls playsInline preload="metadata" className="w-full" src="/agrivo-demo.webm">
+        <track kind="captions" src="/agrivo-demo.vtt" srcLang="en" label="English" default />
+      </video>
     </Sheet>}
     {dialog === 'undo' && latest && <Sheet title={t('Undo last entry', 'చివరి నమోదును రద్దు చేయండి')} close={close}>
       <p>{latest.title[lang]} · {latest.date} · {latest.detail[lang]} · {money(latest.cost)}</p>
