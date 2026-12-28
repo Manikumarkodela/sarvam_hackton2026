@@ -40,6 +40,8 @@ function App() {
     return pages.find(([id]) => location.hash === '#' + id)?.[0] || 'home'
   })
   const [dialog, setDialog] = useState('')
+  const [changing, setChanging] = useState(false)
+  const [changeError, setChangeError] = useState(false)
   const [filter, setFilter] = useState(false)
   const [voice, setVoice] = useState(false)
   const url = page === 'landing' ? null : ledgerUrl(crops[crop][0])
@@ -76,7 +78,29 @@ function App() {
   const pending = farm.tasks.filter(task => !task.done)
   const records = filter ? farm.records?.filter(entry => entry.type === 'fertilizer') : farm.records
   const saveLedger = data => setLoaded({ ...loaded, data: viewOf(data) })
-  const close = () => setDialog('')
+  const close = () => {
+    if (changing) return
+    setChangeError(false)
+    setDialog('')
+  }
+  async function changeLedger(path, body) {
+    setChanging(true)
+    setChangeError(false)
+    try {
+      const response = await fetch(url + path, body ? {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      } : { method: 'POST' })
+      if (!response.ok) throw new Error()
+      saveLedger(await response.json())
+      close()
+    } catch {
+      setChangeError(true)
+    } finally {
+      setChanging(false)
+    }
+  }
+  const latest = loaded?.data?.records.reduce((last, row) => !last || row.id > last.id ? row : last, null)
+  const changeWarning = changeError && <p role="alert">{t('Could not update. Reload the farm and try again.', 'మార్పు చేయలేకపోయాం. మళ్లీ ప్రయత్నించండి.')}</p>
   function selectLanguage(value) {
     setLang(value)
     localStorage.setItem('agrivo.language', value ? 'te' : 'en')
@@ -208,6 +232,10 @@ function App() {
           </button>
           {summary(CalendarDays, t('Tasks', 'పనులు'), pending.length, 'tasks', 'clay')}
         </div>}
+        {home && farm.inventory.filter(row => row.threshold && row.quantity < row.threshold).map(row =>
+          <p key={row.item} role="status" className="my-3 font-semibold text-amber-900">
+            {row.item[0].toUpperCase() + row.item.slice(1)} {t('running low', 'నిల్వ తగ్గుతోంది')} · {row.quantity} {row.unit}
+          </p>)}
         {(home || page === 'tasks' || page === 'expenses') && <div className="quick-add">
           {home && <Button variant="outline" onClick={() => setDialog('stock')}>
             <Plus size={18} />{t('Add starting stock', 'ప్రారంభ నిల్వ జోడించండి')}
@@ -231,6 +259,9 @@ function App() {
         <div className={home ? 'columns' : ''}>
             {(home || page === 'memory' || page === 'expenses') && <section>
             {home && heading(t('Farm memory', 'పొలం చరిత్ర'), 'memory')}
+            {farm.undo && latest && <Button variant="outline" onClick={() => setDialog('undo')}>
+              {t('Undo last entry', 'చివరి నమోదును రద్దు చేయండి')}
+            </Button>}
             {page === 'expenses' && <h2 className="mb-4">{t('Season total', 'మొత్తం ఖర్చు')} · {money(total)}</h2>}
             {!home && <div className="mb-3 flex flex-wrap gap-2">
               <Button variant={filter ? 'outline' : 'default'} onClick={() => setFilter(false)}>{t('All', 'అన్నీ')}</Button>
@@ -308,14 +339,44 @@ function App() {
     {dialog === 'video' && <Sheet title={t('Video', 'వీడియో')} close={close}>
       <video controls playsInline preload="metadata" className="w-full" src="/agrivo-demo.webm" />
     </Sheet>}
+    {dialog === 'undo' && latest && <Sheet title={t('Undo last entry', 'చివరి నమోదును రద్దు చేయండి')} close={close}>
+      <p>{latest.title[lang]} · {latest.date} · {latest.detail[lang]} · {money(latest.cost)}</p>
+      <p className="my-3">{t('Remove this entry and its expense?', 'ఈ నమోదు, ఖర్చు తొలగించాలా?')}</p>
+      {latest.type === 'fertilizer' && <p>{t('Return to stock', 'నిల్వకు తిరిగి చేర్చండి')} · {latest.quantity} {latest.unit}</p>}
+      {changeWarning}
+      <div className="review-actions">
+        <Button disabled={changing} onClick={() => changeLedger('/proposals/' + farm.undo + '/undo')}>{t('Confirm undo', 'రద్దు నిర్ధారించండి')}</Button>
+        <Button disabled={changing} variant="outline" onClick={close}>{t('Cancel', 'రద్దు')}</Button>
+      </div>
+    </Sheet>}
     {dialog === 'inventory' && <Sheet title={t('Farm stock', 'పొలం నిల్వ')} close={close}>
       {Object.entries(categories).map(([id, label]) => <section key={id}>
         <h2>{t(...label)}</h2>
         {farm.inventory.filter(row => row.category === id).map(row => <div className="row" key={row.item}>
-          <strong>{row.item}</strong><span>{row.quantity} {row.unit} · {money(row.price)}/{row.unit}</span>
+          <div className="grow"><strong>{row.item}</strong><p>{row.quantity} {row.unit} · {money(row.price)}/{row.unit}</p></div>
+          <Button variant="outline" onClick={() => setDialog({ limit: row })}>
+            {t('Low stock alert', 'తక్కువ నిల్వ హెచ్చరిక')}{row.threshold ? ' · ' + row.threshold + ' ' + row.unit : ''}
+          </Button>
         </div>)}
       </section>)}
       <Button onClick={() => setDialog('stock')}>{t('Add starting stock', 'ప్రారంభ నిల్వ జోడించండి')}</Button>
+    </Sheet>}
+    {dialog?.limit && <Sheet title={t('Low stock alert', 'తక్కువ నిల్వ హెచ్చరిక')} close={close}>
+      <form onSubmit={event => {
+        event.preventDefault()
+        const value = event.currentTarget.elements.threshold.value
+        changeLedger('/stock-limit', { item: dialog.limit.item, threshold: value ? Number(value) : null })
+      }}>
+        <label>{dialog.limit.item} · {t('Alert below', 'ఇంతకంటే తక్కువైతే హెచ్చరిక')} ({dialog.limit.unit})
+          <input name="threshold" type="number" min="1" max="100000" defaultValue={dialog.limit.threshold ?? ''} />
+        </label>
+        <p>{t('Leave blank to turn off the alert.', 'హెచ్చరిక ఆపడానికి ఖాళీగా ఉంచండి.')}</p>
+        {changeWarning}
+        <div className="review-actions">
+          <Button disabled={changing}>{t('Save alert', 'హెచ్చరిక సేవ్ చేయండి')}</Button>
+          <Button type="button" variant="outline" disabled={changing} onClick={close}>{t('Cancel', 'రద్దు')}</Button>
+        </div>
+      </form>
     </Sheet>}
     {dialog === 'setup' && <Sheet title={configured ? t('Farm settings', 'పొలం సెట్టింగులు') : setupLabel} close={close}>
       <form className="farm-setup" onSubmit={event => {

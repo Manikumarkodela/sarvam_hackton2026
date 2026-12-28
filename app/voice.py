@@ -83,8 +83,14 @@ class FarmAgent(Agent):
         with transaction(*self.scope) as (db, scope):
             inventory = tools.snapshot(db, scope)["inventory"]
         stock = next((row for row in inventory if row["item"] == item.strip().lower()), None)
-        if not stock or stock["category"] != "fertilizer":
-            return "No matching fertilizer. Ask for the product name or starting stock."
+        if not stock:
+            await self.room.local_participant.publish_data(
+                json.dumps({"item": item.strip().lower(), "unit": unit, "quantity": quantity, "date": day}),
+                topic="farm.review", reliable=True
+            )
+            return "Ask for the starting quantity and price per unit. Explain that the farmer must confirm starting stock on screen first."
+        if stock["category"] != "fertilizer":
+            return "Ask for a fertilizer product name."
         if unit != stock["unit"]:
             return f"Ask for the quantity in {stock['unit']}."
         if stock["quantity"] < quantity:

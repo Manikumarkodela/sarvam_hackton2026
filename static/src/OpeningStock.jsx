@@ -9,7 +9,7 @@ export const categories = {
   fungicide: ['Fungicide', 'శిలీంద్రనాశకాలు'],
 }
 
-export function OpeningStock({ t, url, close, save }) {
+export function OpeningStock({ t, url, close, save, fertilizer }) {
   const [entry, setEntry] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
@@ -28,7 +28,7 @@ export function OpeningStock({ t, url, close, save }) {
       setBusy(false)
     }
   }
-  const [unit, setUnit] = useState('')
+  const [unit, setUnit] = useState(fertilizer?.unit || '')
   const quantity = t('Quantity', 'పరిమాణం') + ' (' + unit + ')'
   const price = t('Price per unit', 'యూనిట్ ధర') + ' (₹/' + unit + ')'
   return <Sheet title={t('Starting stock', 'ప్రారంభ నిల్వ')} close={close}>
@@ -39,14 +39,14 @@ export function OpeningStock({ t, url, close, save }) {
     </dl> : <form id="opening-stock" onSubmit={event => {
       event.preventDefault()
       const fields = new FormData(event.currentTarget)
-      setEntry({ item: fields.get('item').trim(), category: fields.get('category'), unit,
+      setEntry({ item: fields.get('item').trim(), category: fertilizer ? 'fertilizer' : fields.get('category'), unit,
         quantity: Number(fields.get('quantity')), price: Number(fields.get('price')) })
     }}>
-      <label>{t('Category', 'వర్గం')}<select required name="category" defaultValue="">
+      <label>{t('Category', 'వర్గం')}<select required name="category" defaultValue={fertilizer ? 'fertilizer' : ''} disabled={!!fertilizer}>
         <option disabled value="">{t('Choose category', 'వర్గం ఎంచుకోండి')}</option>
         {Object.entries(categories).map(([id, label]) => <option key={id} value={id}>{t(...label)}</option>)}
       </select></label>
-      <label>{t('Product name', 'ఉత్పత్తి పేరు')}<input name="item" required maxLength="80" pattern=".*\S.*" placeholder="DAP, Urea, …" /></label>
+      <label>{t('Product name', 'ఉత్పత్తి పేరు')}<input name="item" required maxLength="80" pattern=".*\S.*" placeholder="DAP, Urea, …" defaultValue={fertilizer?.item} readOnly={!!fertilizer} /></label>
       <label>{t('Unit', 'యూనిట్')}<select required value={unit} onChange={e => setUnit(e.target.value)}>
         <option disabled value="">{t('Choose unit', 'యూనిట్ ఎంచుకోండి')}</option>
         {['kg', 'g', 'L', 'ml'].map(value => <option key={value}>{value}</option>)}

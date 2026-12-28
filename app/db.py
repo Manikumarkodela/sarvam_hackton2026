@@ -28,6 +28,13 @@ CREATE TABLE IF NOT EXISTS proposals (
     item TEXT NOT NULL, quantity INTEGER NOT NULL CHECK(quantity>0), price INTEGER NOT NULL,
     status TEXT NOT NULL CHECK(status IN ('pending','confirmed','cancelled'))
 );
+CREATE TABLE IF NOT EXISTS undone_proposals (
+    proposal TEXT PRIMARY KEY REFERENCES proposals(id)
+);
+CREATE TABLE IF NOT EXISTS stock_limits (
+    scope INTEGER, item TEXT, threshold INTEGER NOT NULL CHECK(threshold>0),
+    PRIMARY KEY(scope,item), FOREIGN KEY(scope,item) REFERENCES inventory(scope,item)
+);
 CREATE TABLE IF NOT EXISTS activities (
     id INTEGER PRIMARY KEY, scope INTEGER NOT NULL REFERENCES scopes, date TEXT NOT NULL,
     type TEXT NOT NULL, item TEXT NOT NULL, quantity INTEGER NOT NULL, unit TEXT NOT NULL,

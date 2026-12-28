@@ -57,6 +57,17 @@ def read_ledger(farm: str, crop: str, season: str, response: Response):
         return tools.snapshot(db, scope)
 
 
+class StockLimit(BaseModel):
+    item: str = Field(min_length=1, max_length=80, pattern=r"\S")
+    threshold: int | None = Field(strict=True, gt=0, le=100000)
+
+
+@ledger.put("/stock-limit")
+def stock_limit(farm: str, crop: str, season: str, entry: StockLimit):
+    with transaction(farm, crop, season) as (db, scope):
+        return tools.set_threshold(db, scope, entry.item.strip().lower(), entry.threshold)
+
+
 @ledger.post("/preview")
 def preview(farm: str, crop: str, season: str, entry: FertilizerPreview):
     with transaction(farm, crop, season) as (db, scope):
@@ -77,8 +88,10 @@ def preview_labor(farm: str, crop: str, season: str, entry: LaborPreview):
 
 
 @ledger.post("/proposals/{token}/{action}")
-def decide(farm: str, crop: str, season: str, token: str, action: Literal["confirm", "cancel"]):
+def decide(farm: str, crop: str, season: str, token: str, action: Literal["confirm", "cancel", "undo"]):
     with transaction(farm, crop, season) as (db, scope):
+        if action == "undo":
+            return tools.undo(db, scope, token)
         return tools.decide(db, scope, token, "confirmed" if action == "confirm" else "cancelled")
 
 

@@ -3,6 +3,7 @@ import { CheckCircle2, CircleAlert, Keyboard, LoaderCircle, Mic, Square, Volume2
 import { Button, Sheet } from './ui'
 import { money, taskDate } from './data'
 import { VoiceOrb } from './VoiceOrb'
+import { OpeningStock } from './OpeningStock'
 
 
 const prompts = [
@@ -29,6 +30,8 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
   const [quantity, setQuantity] = useState('')
   const [date, setDate] = useState('')
   const [item, setItem] = useState('')
+  const [missingStock, setMissingStock] = useState(null)
+  const [addingStock, setAddingStock] = useState(false)
   const fertilizers = farm.inventory.filter(row => row.category === 'fertilizer')
   const product = fertilizers.find(row => row.item === item)
   const [proposal, setProposal] = useState(null)
@@ -110,6 +113,8 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
     setReply('')
     setOutcome('')
     setItem('')
+    setMissingStock(null)
+    setAddingStock(false)
     setQuantity('')
     setDate('')
     setProposal(null)
@@ -202,14 +207,18 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
         await close()
         reviewEntry(action)
       } else if (action.intent === 'log') {
-        const selected = action.item ? fertilizers.find(row => row.item === action.item.trim().toLowerCase()) : product
+        const name = action.item?.trim().toLowerCase()
+        const selected = name ? fertilizers.find(row => row.item === name) : product
+        const missing = name && !farm.inventory.some(row => row.item === name)
+        setMissingStock(missing ? { item: name, unit: action.unit } : null)
         setItem(selected?.item || '')
-        const valid = selected && action.unit === selected.unit && action.quantity
+        const valid = (missing ? action.unit : selected && action.unit === selected.unit) && action.quantity
         const entryDate = action.date || ''
         setDate(entryDate)
         setQuantity(String(valid || 0))
-        if (valid && entryDate) await preview(valid, selected, entryDate)
-        else if (!fertilizers.length) answer(t('Add fertilizer stock first.', 'ముందుగా ఎరువు నిల్వ జోడించండి.'))
+        if (missing || !fertilizers.length) {
+          answer(t('How much fertilizer did you have before use, and what was the price per unit?', 'వాడకానికి ముందు ఎంత ఎరువు ఉంది? యూనిట్ ధర ఎంత?'))
+        } else if (valid && entryDate) await preview(valid, selected, entryDate)
         else if (!selected) answer(t('Which fertilizer did you use?', 'ఏ ఎరువు వేశారు?'))
         else if (!valid) answer(t(`How many ${selected.unit} of ${selected.item} did you use?`, `${selected.item} ఎన్ని ${selected.unit} వేశారు?`))
         else answer(t('When did you apply the fertilizer?', 'ఎరువు ఎప్పుడు వేశారు?'))
@@ -277,7 +286,12 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
       error: code => setWarning(errors[code]),
       review: entry => {
         const selected = fertilizers.find(row => row.item === entry.item && row.unit === entry.unit)
-        if (selected) {
+        if (!selected && !farm.inventory.some(row => row.item === entry.item)) {
+          setMissingStock({ item: entry.item, unit: entry.unit })
+          setQuantity(String(entry.quantity))
+          setDate(entry.date || '')
+          answer(t('How much fertilizer did you have before use, and what was the price per unit?', 'వాడకానికి ముందు ఎంత ఎరువు ఉంది? యూనిట్ ధర ఎంత?'))
+        } else if (selected) {
           setItem(selected.item)
           setQuantity(String(entry.quantity))
           setDate(entry.date || '')
@@ -421,7 +435,19 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
           </button>
         </div>
       </div>
-      {open && <Sheet title={proposal ? t('Review fertilizer use', 'ఎరువు వాడకం తనిఖీ') : t('Farm assistant', 'రైతు సహాయకుడు')} close={close}>
+      {open && addingStock && <OpeningStock t={t} url={url} fertilizer={missingStock}
+        close={() => setAddingStock(false)} save={data => {
+          save(data)
+          const stock = data.inventory.find(row => row.item === missingStock?.item)
+          if (stock) {
+            setItem(stock.item)
+            if (stock.unit !== missingStock.unit) setQuantity('0')
+          }
+          setMissingStock(null)
+          setReply(date ? t('Check the quantity used.', 'వాడిన పరిమాణం చూడండి.') :
+            t('When did you apply the fertilizer?', 'ఎరువు ఎప్పుడు వేశారు?'))
+        }} />}
+      {open && !addingStock && <Sheet title={proposal ? t('Review fertilizer use', 'ఎరువు వాడకం తనిఖీ') : t('Farm assistant', 'రైతు సహాయకుడు')} close={close}>
         {conversation.length > 0 && <div className="mb-4 max-h-64 overflow-y-auto" role="log">
           {conversation.map(({ mine, text }, index) => <p key={index} className="mb-2">
             <strong>{mine ? t('You', 'మీరు') : 'agrivo'}</strong> <bdi>{text}</bdi>
@@ -448,7 +474,11 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
             <Button disabled={busy || listening} onClick={confirm}><Check size={20} />{t('Confirm', 'నిర్ధారించండి')}</Button>
             <Button disabled={busy} variant="outline" onClick={close}><X size={20} />{t('Cancel', 'రద్దు')}</Button>
           </div>
-        </> : quantity ? <form onSubmit={event => { event.preventDefault(); preview(quantity, product, date) }}>
+        </> : missingStock || (quantity && !fertilizers.length) ? <Button onClick={() => {
+          playback.current?.pause()
+          setAddingStock(true)
+        }}>{t('Add starting stock', 'ప్రారంభ నిల్వ జోడించండి')}</Button> :
+        quantity ? <form onSubmit={event => { event.preventDefault(); preview(quantity, product, date) }}>
           <label>{t('Fertilizer', 'ఎరువు')}<select required value={item} onChange={event => {
             setItem(event.target.value)
             setQuantity('0')

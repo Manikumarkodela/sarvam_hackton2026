@@ -9,13 +9,28 @@ from .db import today
 
 def snapshot(db, scope):
     inventory = [dict(row) for row in db.execute(
-        "SELECT item,quantity,unit,price,coalesce(category,'fertilizer') AS category "
-        "FROM inventory LEFT JOIN stock_categories USING(scope,item) WHERE scope=? ORDER BY item", (scope,))]
+        "SELECT item,quantity,unit,price,coalesce(category,'fertilizer') AS category,threshold "
+        "FROM inventory LEFT JOIN stock_categories USING(scope,item) "
+        "LEFT JOIN stock_limits USING(scope,item) WHERE scope=? ORDER BY item", (scope,))]
     history = [dict(row) for row in db.execute("""
         SELECT a.id,date,type,item,quantity,unit,amount AS cost
         FROM activities a JOIN expenses e ON a.id=e.activity WHERE scope=?
         ORDER BY date DESC,a.id DESC""", (scope,))]
-    return {"inventory": inventory, "history": history, "expenses": sum(row["cost"] for row in history)}
+    result = {"inventory": inventory, "history": history, "expenses": sum(row["cost"] for row in history)}
+    latest = db.execute("SELECT proposal FROM activities WHERE scope=? ORDER BY id DESC LIMIT 1", (scope,)).fetchone()
+    if latest and latest["proposal"]:
+        result["undo"] = latest["proposal"]
+    return result
+
+
+def set_threshold(db, scope, item, threshold):
+    if not db.execute("SELECT 1 FROM inventory WHERE scope=? AND item=?", (scope, item)).fetchone():
+        raise HTTPException(404, "Unknown product.")
+    if threshold is None:
+        db.execute("DELETE FROM stock_limits WHERE scope=? AND item=?", (scope, item))
+    else:
+        db.execute("INSERT OR REPLACE INTO stock_limits VALUES(?,?,?)", (scope, item, threshold))
+    return snapshot(db, scope)
 
 
 def opening_stock(db, scope, quantity, price, item, category, unit):
@@ -89,6 +104,8 @@ def decide(db, scope, token, decision):
     p = db.execute("SELECT * FROM proposals WHERE scope=? AND id=?", (scope,token)).fetchone()
     if not p:
         raise HTTPException(404, "Unknown proposal")
+    if db.execute("SELECT 1 FROM undone_proposals WHERE proposal=?", (token,)).fetchone():
+        raise HTTPException(409, {"reason": "undone"})
     if p["status"] == decision:
         return snapshot(db, scope)
     if p["status"] != "pending":
@@ -109,4 +126,28 @@ def decide(db, scope, token, decision):
             (scope,p["date"],p["item"],p["quantity"],row["unit"],token))
         db.execute("INSERT INTO expenses VALUES(?,?)", (activity.lastrowid,p["quantity"] * row["price"]))
     db.execute("UPDATE proposals SET status=? WHERE id=?", (decision,token))
+    return snapshot(db, scope)
+
+
+def undo(db, scope, token):
+    proposal = db.execute("SELECT status FROM proposals WHERE scope=? AND id=?", (scope, token)).fetchone()
+    if not proposal:
+        raise HTTPException(404, "Unknown proposal")
+    if db.execute("SELECT 1 FROM undone_proposals WHERE proposal=?", (token,)).fetchone():
+        return snapshot(db, scope)
+    latest = db.execute("SELECT * FROM activities WHERE scope=? ORDER BY id DESC LIMIT 1", (scope,)).fetchone()
+    if proposal["status"] != "confirmed" or not latest or latest["proposal"] != token:
+        raise HTTPException(409, "Only the last confirmed entry can be undone.")
+    if latest["type"] == "fertilizer":
+        restored = db.execute(
+            "UPDATE inventory SET quantity=quantity+? WHERE scope=? AND item=? AND unit=?",
+            (latest["quantity"], scope, latest["item"], latest["unit"]),
+        )
+        if restored.rowcount != 1:
+            raise HTTPException(409, "Stock has changed.")
+    elif latest["type"] != "labor":
+        raise HTTPException(409, "Unsupported entry.")
+    db.execute("DELETE FROM expenses WHERE activity=?", (latest["id"],))
+    db.execute("DELETE FROM activities WHERE id=?", (latest["id"],))
+    db.execute("INSERT INTO undone_proposals VALUES(?)", (token,))
     return snapshot(db, scope)

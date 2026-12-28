@@ -167,6 +167,57 @@ def test_expense_failure_rolls_back_activity_and_stock(api, tmp_path):
         assert (await api("GET")).json() == initial
     asyncio.run(check())
 
+def test_undo_latest_by_save_order_and_retry(api):
+    async def check():
+        original = (await api("GET")).json()
+        first = await proposal(api)
+        saved = (await api("POST", decision(first, "confirm"))).json()
+        second = await proposal(api, 2, entry_date="2025-12-01")
+        assert (await api("POST", decision(second, "undo"))).status_code == 409
+        await api("POST", decision(second, "confirm"))
+        assert (await api("POST", decision(first, "undo"))).status_code == 409
+        path = decision(second, "undo")
+        assert (await api("POST", path.replace("chilli", "rice"))).status_code == 404
+        responses = await asyncio.gather(api("POST", path), api("POST", path))
+        assert all(response.json() == saved for response in responses)
+        assert (await api("POST", decision(second, "confirm"))).status_code == 409
+        assert (await api("POST", decision(first, "undo"))).json() == original
+        assert (await api("GET")).json() == original
+    asyncio.run(check())
+
+
+def test_undo_rolls_back_on_failure(api, tmp_path):
+    async def check():
+        p = await proposal(api)
+        saved = (await api("POST", decision(p, "confirm"))).json()
+        with sqlite3.connect(tmp_path / "ledger.sqlite3") as db:
+            db.execute("""CREATE TRIGGER fail_undo BEFORE DELETE ON activities
+                          BEGIN SELECT RAISE(ABORT, 'forced failure'); END""")
+        with pytest.raises(sqlite3.IntegrityError):
+            await api("POST", decision(p, "undo"))
+        assert (await api("GET")).json() == saved
+        with sqlite3.connect(tmp_path / "ledger.sqlite3") as db:
+            db.execute("DROP TRIGGER fail_undo")
+        assert (await api("POST", decision(p, "undo"))).status_code == 200
+    asyncio.run(check())
+
+
+def test_undo_wages_and_stock_threshold(api):
+    async def check():
+        path = BASE + "/stock-limit"
+        for invalid in [0, -1, 1.5, True]:
+            assert (await api("PUT", path, json={"item": "urea", "threshold": invalid})).status_code == 422
+        assert (await api("PUT", path, json={"item": "unknown", "threshold": 10})).status_code == 404
+        before = (await api("PUT", path, json={"item": "Urea", "threshold": 36})).json()
+        assert before["inventory"][0]["threshold"] == 36
+        p = await api("POST", BASE + "/labor/preview", json={"workers": 3, "wage": 450, "entry_date": "2026-01-01"})
+        await api("POST", decision(p, "confirm"))
+        assert (await api("POST", decision(p, "undo"))).json() == before
+        cleared = await api("PUT", path, json={"item": "urea", "threshold": None})
+        assert cleared.json()["inventory"][0]["threshold"] is None
+    asyncio.run(check())
+
+
 def test_separate_products(api):
     async def check():
         for name, category, unit in [("DAP", "fertilizer", "kg"), ("Weed control", "herbicide", "L")]:

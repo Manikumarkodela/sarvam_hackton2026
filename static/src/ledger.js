@@ -19,7 +19,7 @@ const titles = {
 
 export function viewOf(ledger) {
   return {
-    inventory: ledger.inventory, total: ledger.expenses,
+    inventory: ledger.inventory, total: ledger.expenses, undo: ledger.undo,
     records: ledger.history.map(row => ({
       ...row, title: titles[row.item] || [row.item, row.item],
       detail: [row.quantity + ' ' + row.unit, row.quantity + (row.unit === 'workers' ? ' మంది కూలీలు' : ' ' + row.unit)],
