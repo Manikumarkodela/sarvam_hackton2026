@@ -51,7 +51,7 @@ def temporary_storage():
 
 
 @contextmanager
-def transaction(farm, crop, season):
+def write_transaction():
     directory = Path("/tmp") if temporary_storage() else Path(__file__).resolve().parents[1]
     path = os.getenv("KISANMITRA_DB") or directory / "farm.sqlite3"
     with closing(sqlite3.connect(path, timeout=10)) as conn, conn:
@@ -59,6 +59,25 @@ def transaction(farm, crop, season):
         conn.execute("PRAGMA foreign_keys=ON")
         conn.executescript(SCHEMA)
         conn.execute("BEGIN IMMEDIATE")
+        yield conn
+
+
+@contextmanager
+def transaction(farm, crop, season):
+    with write_transaction() as conn:
         conn.execute("INSERT OR IGNORE INTO scopes(farm,crop,season) VALUES(?,?,?)", (farm,crop,season))
         scope = conn.execute("SELECT id FROM scopes WHERE farm=? AND crop=? AND season=?", (farm,crop,season)).fetchone()[0]
         yield conn, scope
+
+
+def delete_farm(farm, crops):
+    """Remove all seasons for the selected farm's crops in foreign key order."""
+    with write_transaction() as db:
+        for crop in crops:
+            params = (farm, crop)
+            scopes = "SELECT id FROM scopes WHERE farm=? AND crop=?"
+            db.execute(f"DELETE FROM expenses WHERE activity IN (SELECT id FROM activities WHERE scope IN ({scopes}))", params)
+            db.execute(f"DELETE FROM undone_proposals WHERE proposal IN (SELECT id FROM proposals WHERE scope IN ({scopes}))", params)
+            for table in ("activities", "proposals", "stock_limits", "stock_categories", "inventory"):
+                db.execute(f"DELETE FROM {table} WHERE scope IN ({scopes})", params)
+            db.execute("DELETE FROM scopes WHERE farm=? AND crop=?", params)

@@ -40,6 +40,45 @@ def decision(p, action):
     return BASE + "/proposals/" + p.json()["id"] + "/" + action
 
 
+def test_delete_farm_all_seasons_and_isolation(api, tmp_path):
+    async def check():
+        path = "/api/farms/test-farm/delete"
+        body = {"confirmed": True, "crops": ["chilli", "rice"]}
+        await api("PUT", BASE + "/stock-limit", json={"item": "urea", "threshold": 10})
+        entry = await proposal(api)
+        await api("POST", decision(entry, "confirm"))
+        await api("POST", decision(entry, "undo"))
+        await proposal(api)
+        for farm, crop, season in [
+            ("test-farm", "chilli", "previous"),
+            ("test-farm", "rice", "current"),
+            ("test-farm", "cotton", "current"),
+            ("other-farm", "chilli", "current"),
+        ]:
+            with transaction(farm, crop, season) as (db, scope):
+                db.execute("INSERT INTO inventory VALUES(?, 'urea', 40, 'kg', 28)", (scope,))
+        assert (await api("POST", path, json=dict(body, confirmed=False))).status_code == 422
+        assert (await api("POST", path, json=dict(body, crops=[]))).status_code == 422
+        with sqlite3.connect(tmp_path / "ledger.sqlite3") as db:
+            db.execute("""CREATE TRIGGER fail_delete BEFORE DELETE ON scopes
+                WHEN OLD.crop='rice' BEGIN SELECT RAISE(ABORT, 'failure'); END""")
+        with pytest.raises(sqlite3.IntegrityError):
+            await api("POST", path, json=body)
+        assert (await api("GET")).json()["expenses"] > 0
+        with sqlite3.connect(tmp_path / "ledger.sqlite3") as db:
+            db.execute("DROP TRIGGER fail_delete")
+        for _ in range(2):
+            assert (await api("POST", path, json=body)).status_code == 204
+        with sqlite3.connect(tmp_path / "ledger.sqlite3") as db:
+            assert set(db.execute("SELECT farm,crop FROM scopes")) == {
+                ("test-farm", "cotton"), ("other-farm", "chilli")
+            }
+            assert db.execute("SELECT count(*) FROM inventory").fetchone()[0] == 2
+            for table in ("activities", "expenses", "stock_limits", "proposals", "undone_proposals"):
+                assert db.execute(f"SELECT count(*) FROM {table}").fetchone()[0] == 0
+    asyncio.run(check())
+
+
 def test_blank_farm_and_opening_stock(api):
     async def check():
         path = BASE.replace("test-farm", "new-farm")

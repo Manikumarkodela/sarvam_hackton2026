@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ledgerUrl, viewOf } from './ledger'
+import { deleteFarm, ledgerUrl, viewOf } from './ledger'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowRight, ArrowUp, BookOpen, CalendarDays, Check, ChevronDown, Clock3, Mic, PlayCircle,
@@ -134,6 +134,27 @@ function App() {
     } catch {
       setChangeError(true)
     } finally {
+      setChanging(false)
+    }
+  }
+  function reviewDeletion() {
+    const matching = crops.filter((_, index) => readProfile(index).farm?.trim() === profile.farm.trim())
+    setDialog({ deleteCrops: matching })
+  }
+  async function confirmDeletion() {
+    if (changing) return
+    setChanging(true)
+    setChangeError(false)
+    try {
+      await deleteFarm(dialog.deleteCrops.map(([name]) => name))
+      setLoaded(null)
+      setSchedules({})
+      setSaved(false)
+      setDialog('')
+      setChanging(false)
+      navigate('landing')
+    } catch {
+      setChangeError(true)
       setChanging(false)
     }
   }
@@ -356,6 +377,11 @@ function App() {
             {!taskList.length && <p className="mt-4">{farm.tasks.length ? t('All tasks complete.', 'అన్ని పనులు పూర్తయ్యాయి.') : t('No tasks yet.', 'ఇంకా పనులు లేవు.')}</p>}
           </section>}
         </div>
+        {home && configured && <div className="mt-7 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
+          <strong dir="auto">{profile.farm}</strong>
+          <Button variant="outline" className="border-[#dfb9b1] px-5 text-[#9c2517] hover:bg-red-50"
+            onClick={reviewDeletion}>{t('Delete farm', 'పొలం తొలగించండి')}</Button>
+        </div>}
         {loaded.temporary && <p className="mt-5 text-sm" role="status">
           {t('Farm records may reset between requests.', 'రికార్డులు మళ్లీ మొదటికి రావచ్చు.')}
         </p>}
@@ -391,6 +417,21 @@ function App() {
       </div>
     </footer>
 
+    {dialog?.deleteCrops && <Sheet title={t('Delete ' + profile.farm + '?', profile.farm + ' తొలగించాలా?')} close={close}>
+      <p className="text-[1.05rem]">{t(
+        'This will permanently delete the farm details, history, expenses, stock and tasks for every crop and season on this farm.',
+        'ఈ పొలంలోని అన్ని పంటలు, సీజన్ల వివరాలు, చరిత్ర, ఖర్చులు, నిల్వ, పనులు శాశ్వతంగా తొలగిపోతాయి.'
+      )}</p>
+      <p className="mt-4 font-semibold">{dialog.deleteCrops.map(item => item[lang]).join(', ')}</p>
+      <p className="mt-2 font-semibold">{t('This cannot be undone.', 'తొలగించిన వివరాలను తిరిగి పొందలేరు.')}</p>
+      {changeError && <p role="alert" className="mt-3">{t('Could not confirm deletion. Try again.', 'తొలగింపు నిర్ధారించలేకపోయాం. మళ్లీ ప్రయత్నించండి.')}</p>}
+      <div className="mt-6 flex flex-wrap gap-3">
+        <Button variant="outline" className="flex-1" disabled={changing} onClick={close}>{t('Cancel', 'రద్దు')}</Button>
+        <Button className="flex-1 bg-[#9c2517] hover:bg-red-900" disabled={changing} onClick={confirmDeletion}>
+          {changing ? t('Deleting…', 'తొలగిస్తున్నాం…') : t('Delete farm', 'పొలం తొలగించండి')}
+        </Button>
+      </div>
+    </Sheet>}
     {dialog === 'crop' && <Sheet title={t('Choose crop', 'పంట ఎంచుకోండి')} close={close}>
       {crops.map((item, i) => <button className="row w-full" key={item[0]} onClick={() => {
         selectCrop(i)

@@ -5,8 +5,29 @@ if (!farmId) {
   localStorage.setItem(key, farmId)
 }
 
+const farmUrl = '/api/farms/' + encodeURIComponent(farmId)
+
 export function ledgerUrl(crop) {
-  return '/api/farms/' + encodeURIComponent(farmId) + '/' + crop.toLowerCase() + '/rabi-2026'
+  return farmUrl + '/' + crop.toLowerCase() + '/rabi-2026'
+}
+
+export async function deleteFarm(crops) {
+  const response = await fetch(farmUrl + '/delete', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ crops: crops.map(crop => crop.toLowerCase()), confirmed: true }),
+  })
+  if (response.status !== 204) throw new Error('Farm deletion failed')
+
+  const keys = Object.keys(localStorage)
+  for (const crop of crops) {
+    const prefix = 'kisanmitra.entries:' + farmUrl + '/' + crop.toLowerCase() + '/'
+    for (const key of keys) {
+      if (key.startsWith(prefix)) localStorage.removeItem(key)
+    }
+    localStorage.removeItem('agrivo.profile:' + crop)
+  }
+  localStorage.removeItem('agrivo.crop')
 }
 
 const titles = {

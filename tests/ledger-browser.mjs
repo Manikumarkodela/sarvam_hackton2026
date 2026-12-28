@@ -204,7 +204,34 @@ try {
   await page.getByText('45 kg', { exact: true }).waitFor()
   await page.getByText('₹32/kg', { exact: true }).waitFor()
   assert.ok(await page.getByRole('dialog').evaluate(el => el.scrollWidth <= el.clientWidth))
-  console.log('PASS Chrome: cancel, confirm, reload, history, totals and stock updates')
+  await page.keyboard.press('Escape')
+  await page.evaluate(() => {
+    const profile = JSON.parse(localStorage.getItem('agrivo.profile:Chilli'))
+    localStorage.setItem('agrivo.profile:Rice', JSON.stringify(profile))
+    localStorage.setItem('agrivo.profile:Cotton', JSON.stringify({ ...profile, farm: 'West field' }))
+    const id = localStorage.getItem('kisanmitra.sampleFarm')
+    for (const crop of ['rice', 'cotton']) {
+      localStorage.setItem('kisanmitra.entries:/api/farms/' + id + '/' + crop + '/previous', '{}')
+    }
+  })
+  const deletion = page.getByRole('dialog', { name: 'Delete East field?' })
+  await button('Delete farm').click()
+  await deletion.getByText('Chilli, Rice').waitFor()
+  await button('Cancel').click()
+  await checkStock(45)
+  await page.route('**/api/farms/*/delete', route => route.fulfill({ status: 503 }), { times: 1 })
+  await button('Delete farm').click()
+  await deletion.getByRole('button', { name: 'Delete farm' }).click()
+  await deletion.getByRole('alert').waitFor()
+  assert.ok(await page.evaluate(() => localStorage.getItem('agrivo.profile:Chilli')))
+  await deletion.getByRole('button', { name: 'Delete farm' }).click()
+  await button('Setup now').first().waitFor()
+  await page.reload()
+  assert.equal(await button('My farm').count(), 0)
+  assert.deepEqual(await page.evaluate(() => Object.keys(localStorage).filter(key =>
+    key.startsWith('agrivo.profile:') || key.startsWith('kisanmitra.entries:')
+  ).map(key => key.split('/').at(-2) || key).sort()), ['agrivo.profile:Cotton', 'cotton'])
+  console.log('PASS Chrome: cancel, confirm, reload, history, totals, stock and farm deletion')
 } finally {
   await browser.close()
 }

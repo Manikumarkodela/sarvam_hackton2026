@@ -1,14 +1,14 @@
 import os
 from pathlib import Path
 from datetime import date
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, FastAPI, Response
+from fastapi import APIRouter, FastAPI, Request, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from .sarvam import router
 from .voice_token import router as voice_router
-from .db import transaction, temporary_storage
+from .db import delete_farm, transaction, temporary_storage
 from . import tools
 
 app = FastAPI(title="agrivo")
@@ -31,6 +31,18 @@ class FertilizerPreview(BaseModel):
 
 
 ledger = APIRouter(prefix="/api/farms/{farm}/{crop}/{season}")
+
+
+class FarmDeletion(BaseModel):
+    model_config = {"extra": "forbid"}
+    crops: list[Annotated[str, Field(min_length=1, max_length=80, pattern=r"\S")]] = Field(min_length=1, max_length=100)
+    confirmed: Literal[True]
+
+
+@app.post("/api/farms/{farm}/delete", status_code=204)
+def remove_farm(farm: str, entry: FarmDeletion):
+    delete_farm(farm, entry.crops)
+    return Response(status_code=204)
 
 
 class OpeningStock(BaseModel):
