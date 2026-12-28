@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ledgerUrl, viewOf } from './ledger'
 import { createRoot } from 'react-dom/client'
 import {
-  ArrowRight, BookOpen, CalendarDays, Check, ChevronDown, Clock3, Mic,
+  ArrowRight, ArrowUp, BookOpen, CalendarDays, Check, ChevronDown, Clock3, Mic, PlayCircle,
   Leaf, Menu, Plus, Sprout, Wallet, CheckCircle2, Users,
 } from 'lucide-react'
 import { Button, Sheet } from './ui'
@@ -198,7 +198,7 @@ function App() {
   const cropButton = <Button variant="outline" onClick={() => setDialog('crop')}>
     <Leaf size={19} aria-hidden="true" />{crops[crop][lang]}<ChevronDown size={16} aria-hidden="true" />
   </Button>
-  return <div lang={lang ? 'te' : 'en'}>
+  return <div id="top" lang={lang ? 'te' : 'en'}>
     <header className="floating-header">
         <a href="#landing" className="brand" onClick={() => navigate('landing')}>
           <img src="/agrivo.png" width="44" height="44" alt="" />agrivo
@@ -317,6 +317,34 @@ function App() {
       </div>
       </>}
     </main>
+
+    <footer className="bg-forest text-paper">
+      <div className="wrap py-8 md:py-12">
+        <div className="flex flex-wrap items-start justify-between gap-6">
+          <div className="max-w-sm">
+            <a href="#landing" className="inline-flex items-center gap-2 text-3xl font-semibold tracking-tight"
+              onClick={() => navigate('landing')}>
+              <img src="/agrivo.png" width="36" height="36" alt="" className="rounded-full bg-paper" />agrivo
+            </a>
+            <p className="mt-2 text-leaf">{t(
+              'Record fieldwork by voice and check your expenses, stock and upcoming tasks.',
+              'పొలం పనులను మాటల్లో నమోదు చేయండి. ఖర్చులు, నిల్వ, రాబోయే పనులు తెలుసుకోండి.'
+            )}</p>
+          </div>
+          <nav aria-label={t('Footer links', 'దిగువ లింకులు')} className="flex flex-wrap items-center gap-x-6 font-semibold">
+            {headerLinks}
+          </nav>
+        </div>
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-x-4 border-t border-paper/25 pt-4">
+          <a href="/agrivo-demo.webm" className="inline-flex items-center gap-2 font-semibold">
+            <PlayCircle size={20} aria-hidden="true" />{t('Watch demo video', 'డెమో వీడియో చూడండి')}
+          </a>
+          <a href="#top" className="inline-flex items-center gap-2 font-semibold text-lime">
+            {t('Back to top', 'పైకి వెళ్లండి')}<ArrowUp size={18} aria-hidden="true" />
+          </a>
+        </div>
+      </div>
+    </footer>
 
     {dialog === 'crop' && <Sheet title={t('Choose crop', 'పంట ఎంచుకోండి')} close={close}>
       {crops.map((item, i) => <button className="row w-full" key={item[0]} onClick={() => {
