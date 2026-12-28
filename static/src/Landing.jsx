@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowRight, BookOpen, CalendarDays, Check, Mic, RotateCcw, Sprout, Wallet } from 'lucide-react'
+import { ArrowRight, BookOpen, CalendarDays, Check, ChevronDown, Mic, RotateCcw, Sprout, Wallet } from 'lucide-react'
 import { Button } from './ui'
 import { VoiceOrb } from './VoiceOrb'
 
@@ -13,11 +13,11 @@ function FarmExample({ t }) {
   return <section id="about" className="wrap landing-section">
     <div className="about-copy">
       <h2>{t('About agrivo', 'agrivo గురించి')}</h2>
-      <p>{t('Tell agrivo what you did in the field. Check the details once, and agrivo updates your farm records together.',
-        'పొలంలో చేసిన పనిని agrivoకి చెప్పండి. వివరాలు ఒక్కసారి చూసి నిర్ధారిస్తే మీ పొలం లెక్కలు అన్నీ ఒకేసారి మారతాయి.')}</p>
+      <p>{t('Tell agrivo what you did in the field. Confirm the details to update your season history, expenses and stock.',
+        'పొలంలో చేసిన పనిని agrivoకి చెప్పండి. వివరాలు నిర్ధారిస్తే సీజన్ చరిత్ర, ఖర్చులు, నిల్వ మారతాయి.')}</p>
       <blockquote>
         <Mic size={24} aria-hidden="true" />
-        {t('“I used 5 kg of urea today.”', '“ఈ రోజు 5 కిలోల యూరియా వేశాను.”')}
+        <span>{t('“I used 5 kg of urea today.”', '“ఈ రోజు 5 కిలోల యూరియా వేశాను.”')}</span>
       </blockquote>
     </div>
     <div className="example">
@@ -46,10 +46,14 @@ function FarmExample({ t }) {
 
 export function Landing({ t, setup, configured }) {
   const features = [
-    [BookOpen, t('Fieldwork', 'పొలం పనులు'), t('Speak or type what you did. Check the details before saving.', 'చేసిన పనిని చెప్పండి లేదా టైప్ చేయండి. నమోదు చేసే ముందు వివరాలు చూడండి.')],
-    [Wallet, t('Expenses', 'ఖర్చులు'), t('Record payments and see what you spent this season.', 'చెల్లింపులు నమోదు చేసి ఈ సీజన్ ఖర్చు చూడండి.')],
-    [Sprout, t('Fertilizer stock', 'ఎరువుల నిల్వ'), t('Enter your starting stock and check what remains after each use.', 'మొదటి నిల్వను నమోదు చేసి వాడిన తర్వాత ఎంత మిగిలిందో చూడండి.')],
-    [CalendarDays, t('Upcoming work', 'రాబోయే పనులు'), t('Plan a task and ask what’s due next.', 'పనిని ప్లాన్ చేసి తరువాత ఏం చేయాలో అడగండి.')],
+    [BookOpen, t('Fieldwork', 'పొలం పనులు'), t('Speak or type what you did. Check the details before saving.', 'చేసిన పనిని చెప్పండి లేదా టైప్ చేయండి. నమోదు చేసే ముందు వివరాలు చూడండి.'),
+      t('I weeded the field today.', 'ఈ రోజు పొలంలో కలుపు తీశాను.')],
+    [Wallet, t('Expenses', 'ఖర్చులు'), t('Record payments and see what you spent this season.', 'చెల్లింపులు నమోదు చేసి ఈ సీజన్ ఖర్చు చూడండి.'),
+      t('How much did I spend this season?', 'ఈ సీజన్‌లో ఎంత ఖర్చు చేశాను?')],
+    [Sprout, t('Fertilizer stock', 'ఎరువుల నిల్వ'), t('Enter your starting stock and check what remains after each use.', 'మొదటి నిల్వను నమోదు చేసి వాడిన తర్వాత ఎంత మిగిలిందో చూడండి.'),
+      t('How much urea is left?', 'ఇంకా ఎంత యూరియా ఉంది?')],
+    [CalendarDays, t('Upcoming work', 'రాబోయే పనులు'), t('Plan a task and ask what’s due next.', 'పనిని ప్లాన్ చేసి తరువాత ఏం చేయాలో అడగండి.'),
+      t('What is my next task?', 'నా తదుపరి పని ఏమిటి?')],
   ]
   return <>
     <section className="landing">
@@ -66,10 +70,15 @@ export function Landing({ t, setup, configured }) {
     <section id="features" className="wrap landing-section">
       <h2>{t('What we do', 'మేము చేసేది')}</h2>
       <div className="features">
-        {features.map(([Icon, label, description]) => <article key={label}>
-          <Icon size={28} aria-hidden="true" />
-          <div><h3>{label}</h3><p>{description}</p></div>
-        </article>)}
+        {features.map(([Icon, label, description, example]) => <details key={label}>
+          <summary>
+            <span className="feature-icon"><Icon size={25} aria-hidden="true" /></span>
+            <span className="feature-label">{label}</span>
+            <ChevronDown className="feature-chevron" size={20} aria-hidden="true" />
+          </summary>
+          <p>{description}</p>
+          <p className="feature-example"><Mic size={18} aria-hidden="true" />“{example}”</p>
+        </details>)}
       </div>
     </section>
     <FarmExample t={t} />
