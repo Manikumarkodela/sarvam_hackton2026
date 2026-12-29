@@ -48,6 +48,8 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
   const t = (en, te) => lang ? te : en
   const rateMessage = t('Too many requests. Wait a few minutes and try again.', 'చాలా అభ్యర్థనలు వచ్చాయి. కొన్ని నిమిషాల తర్వాత మళ్లీ ప్రయత్నించండి.')
   const playback = useRef(null)
+  const recording = useRef(null)
+  const [loadingAudio, setLoadingAudio] = useState(false)
   const generation = useRef(0)
   const language = lang ? 'te-IN' : 'en-IN'
   const [warning, setWarning] = useState('')
@@ -69,14 +71,28 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
   async function speak(message) {
     const version = ++generation.current
     playback.current?.pause()
+    setWarning('')
     try {
-      const { audio } = await remote('speak', { text: message, language })
+      if (recording.current?.message !== message) {
+        const pending = remote('speak', { text: message, language })
+          .then(({ audio }) => new Audio('data:audio/wav;base64,' + audio))
+        recording.current = { message, pending }
+      }
+      const current = recording.current
+      setLoadingAudio(true)
+      const audio = await current.pending.catch(error => {
+        if (recording.current === current) recording.current = null
+        throw error
+      })
       if (version !== generation.current) return
-      playback.current = new Audio('data:audio/wav;base64,' + audio)
-      await playback.current.play()
+      playback.current = audio
+      audio.currentTime = 0
+      await audio.play()
     } catch (error) {
       if (version === generation.current) setWarning(error.message === 'rate' ? rateMessage :
         t('Audio unavailable. Read the reply or tap Repeat.', 'ధ్వని అందుబాటులో లేదు. సమాధానం చదవండి.'))
+    } finally {
+      if (version === generation.current) setLoadingAudio(false)
     }
   }
 
@@ -88,6 +104,8 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
 
   async function close() {
     if (deciding.current) return
+    recording.current = null
+    setLoadingAudio(false)
     voice.current?.()
     mic.current?.abort()
     generation.current++
@@ -158,6 +176,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
     if (!proposal || deciding.current) return
     deciding.current = true
     generation.current++
+    setLoadingAudio(false)
     playback.current?.pause()
     setBusy(true)
     try {
@@ -260,6 +279,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
     if (voiceState) return voice.current?.()
     if (busy || listening || proposal || quantity) return
     generation.current++
+    setLoadingAudio(false)
     playback.current?.pause()
     setOpen(true)
     setText('')
@@ -318,6 +338,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
     if (busy) return
     playback.current?.pause()
     const version = ++generation.current
+    setLoadingAudio(false)
     setOpen(true)
     setBusy(true)
     setOutcome('')
@@ -477,8 +498,11 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
                 {StatusIcon && <StatusIcon aria-hidden="true" size={23} />}
                 <p dir="auto">{status || question}</p>
               </div>
-              {reply && !listening && !busy && <Button variant="ghost" aria-label={t('Repeat', 'మళ్లీ వినండి')} onClick={() => speak(reply)}>
-                <Volume2 size={19} />{t('Listen', 'వినండి')}
+              {reply && !listening && !busy && <Button variant="ghost" disabled={loadingAudio}
+                aria-label={loadingAudio ? t('Preparing audio', 'ధ్వని సిద్ధం చేస్తున్నాం') : t('Repeat', 'మళ్లీ వినండి')}
+                onClick={() => speak(reply)}>
+                {loadingAudio ? <><LoaderCircle size={19} />{t('Preparing audio…', 'ధ్వని సిద్ధం చేస్తున్నాం…')}</> :
+                  <><Volume2 size={19} />{t('Listen', 'వినండి')}</>}
               </Button>}
             </div>}
           {warning && <p className="response error" role="alert"><CircleAlert size={22} aria-hidden="true" />{warning}</p>}

@@ -121,8 +121,12 @@ async def entrypoint(ctx: JobContext):
         stt=sarvam.STTRealtime(model="saaras:v4", language=language, mode="transcribe"),
         llm=sarvam.LLM(model="sarvam-105b-conversations"),
         tts=speech,
-        turn_handling={"turn_detection": "stt", "interruption": {"mode": "vad", "enabled": True},
-                       "preemptive_generation": {"enabled": False}},
+        turn_handling={
+            "turn_detection": "stt",
+            "endpointing": {"min_delay": 0.25},
+            "interruption": {"mode": "vad", "enabled": True},
+            "preemptive_generation": {"enabled": True},
+        },
     )
 
     async def expire():
