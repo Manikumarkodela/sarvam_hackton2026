@@ -69,6 +69,11 @@ def available(db, scope, item, quantity):
     return row
 
 
+def product_name(item):
+    name = item.strip().lower()
+    return {"यूरिया": "urea", "डीएपी": "dap", "डीएपी खाद": "dap"}.get(name, name)
+
+
 def fertilizer_date(text, current):
     """Resolve an explicit application date, leaving ambiguous dates for review."""
     dates = set()
@@ -80,6 +85,7 @@ def fertilizer_date(text, current):
         ("ನಿನ್ನೆ", -1), ("ಇಂದು", 0), ("ನಾಳೆ", 1),
         ("நேற்று", -1), ("இன்று", 0), ("நாளை", 1),
         ("काल", -1), ("आज", 0), ("उद्या", 1),
+        ("बीता कल", -1), ("आज", 0), ("आने वाला कल", 1),
         ("গতকাল", -1), ("আজ", 0), ("আগামীকাল", 1),
     ):
         if re.search(rf"(?<![^\W\d_]){word}(?![\w\u0900-\u0d7f])", text):
@@ -89,6 +95,11 @@ def fertilizer_date(text, current):
             dates.add(date.fromisoformat(value))
         except ValueError:
             return None
+    # Hindi कल alone can mean yesterday or tomorrow.
+    if re.search(r"(?<![\w\u0900-\u097f])कल(?![\w\u0900-\u097f])", text) and not re.search(
+        r"बीता कल|आने वाला कल", text
+    ):
+        return None
     if len(dates) == 1:
         day = dates.pop()
         if day <= current:

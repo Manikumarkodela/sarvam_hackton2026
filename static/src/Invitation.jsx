@@ -32,8 +32,9 @@ export function Invitation({ draft, crop, lang, close, save }) {
       `வணக்கம் ${worker}, ${date} அன்று ${time} மணிக்கு ${location} இல் ${field} பயிருக்கான ${title} வேலைக்கு வர முடியுமா?`,
       `नमस्कार ${worker}, ${date} रोजी ${time} वाजता ${location} येथे ${field} पिकाच्या ${title} कामासाठी याल का?`,
       `নমস্কার ${worker}, ${date} তারিখে ${time} সময়ে ${location} এসে ${field} ফসলের ${title} কাজে সাহায্য করবেন?`,
+      `नमस्ते ${worker}, क्या आप ${date} को ${time} बजे ${location} में ${field} की फसल के लिए ${title} का काम करने आ सकते हैं?`,
     ][language]
-    const wageLabel = ['Wage', 'వేతనం', 'ಕೂಲಿ', 'கூலி', 'मजुरी', 'মজুরি'][language]
+    const wageLabel = ['Wage', 'వేతనం', 'ಕೂಲಿ', 'கூலி', 'मजुरी', 'মজুরি', 'मजदूरी'][language]
     const pay = wage ? ` ${wageLabel}: ${money(Number(wage))}.` : ''
     setError('')
     setEntry({ worker, title, date, time, message: message + pay, language, status: 'pending' })

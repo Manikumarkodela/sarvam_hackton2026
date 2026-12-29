@@ -1,10 +1,26 @@
-﻿# agrivo
+# agrivo
 
-agrivo is a mobile-friendly farm record app for farmers growing any crop. Farmers can speak or type in English, Telugu, Kannada, Tamil, Marathi or Bengali, review an entry, and confirm it to update their season history, expenses and stock.
+agrivo is a mobile-friendly farm record app for farmers growing any crop. Farmers can speak or type in English, Telugu, Kannada, Tamil, Marathi, Bengali or Hindi, review an entry, and confirm it to update their season history, expenses and stock.
 
 Built for the **Sarvam Year-End Hackathon 2026** (Open Initiative).
 
-[Watch the demo](static/public/agrivo-demo.mp4) · [Try a fertilizer entry](#try-a-fertilizer-entry) · [Run locally](#run-locally) · [Voice setup](#voice-setup) · [Vercel](#vercel) · [Data storage](#data-storage) · [API](#api) · [Tests](#tests)
+[Watch the demo](static/public/agrivo-demo.mp4) · [Supported languages](#supported-languages) · [Try a fertilizer entry](#try-a-fertilizer-entry) · [Run locally](#run-locally) · [Voice setup](#voice-setup) · [Vercel](#vercel) · [Data storage](#data-storage) · [API](#api) · [Tests](#tests)
+
+## Supported languages
+
+| Language | Name in the app | Speech locale |
+| --- | --- | --- |
+| English | English | `en-IN` |
+| Telugu | తెలుగు | `te-IN` |
+| Kannada | ಕನ್ನಡ | `kn-IN` |
+| Tamil | தமிழ் | `ta-IN` |
+| Marathi | मराठी | `mr-IN` |
+| Bengali | বাংলা | `bn-IN` |
+| Hindi | हिन्दी | `hi-IN` |
+
+Choose a language during farm setup or switch later from the **Language** menu. On a phone, open the hamburger menu to find it. Agrivo remembers your choice in the same browser.
+
+After setup, open **My farm**, tap the glowing circle and allow microphone access. Ask a farm question in your chosen language. Both **Voice mode** and **Ask once** use that language for speech recognition and spoken replies. Some secondary interface labels still appear in English.
 
 ## Try a fertilizer entry
 

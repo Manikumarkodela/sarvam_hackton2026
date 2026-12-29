@@ -82,7 +82,10 @@ class FarmAgent(Agent):
             return "Ask for a valid positive whole quantity."
         with transaction(*self.scope) as (db, scope):
             inventory = tools.snapshot(db, scope)["inventory"]
-        stock = next((row for row in inventory if row["item"] == item.strip().lower()), None)
+        item = item.strip().lower()
+        if not any(row["item"] == item for row in inventory):
+            item = tools.product_name(item)
+        stock = next((row for row in inventory if row["item"] == item), None)
         if not stock:
             await self.room.local_participant.publish_data(
                 json.dumps({"item": item.strip().lower(), "unit": unit, "quantity": quantity, "date": day}),

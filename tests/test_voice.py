@@ -30,7 +30,7 @@ def test_voice_review_preserves_application_date(monkeypatch, tmp_path):
     asyncio.run(check())
 
 
-@pytest.mark.parametrize("language", ["en-IN", "te-IN", "kn-IN", "ta-IN", "mr-IN", "bn-IN"])
+@pytest.mark.parametrize("language", ["en-IN", "te-IN", "kn-IN", "ta-IN", "mr-IN", "bn-IN", "hi-IN"])
 def test_worker_uses_selected_language_from_start(monkeypatch, language):
     stt = Mock()
     tts = Mock()

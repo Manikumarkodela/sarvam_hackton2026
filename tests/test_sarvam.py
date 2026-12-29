@@ -167,3 +167,11 @@ def test_assistant_routes(monkeypatch):
             assert service.await_args_list[2].kwargs["json"]["language_code"] == "te-IN"
 
     asyncio.run(check())
+
+
+def test_hindi_fertilizer_dates():
+    current = date(2026, 12, 29)
+    assert sarvam.fertilizer_date("आज यूरिया डाला", current) == "2026-12-29"
+    assert sarvam.fertilizer_date("कल यूरिया डाला", current) is None
+    assert sarvam.fertilizer_date("बीता कल", current) == "2026-12-28"
+    assert sarvam.fertilizer_date("आने वाला कल", current) is None

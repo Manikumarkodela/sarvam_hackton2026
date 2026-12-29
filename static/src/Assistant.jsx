@@ -205,12 +205,18 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
     }
   }
 
+  function stockName(item) {
+    const name = item?.trim().toLowerCase()
+    if (farm.inventory.some(row => row.item === name)) return name
+    return new Map([['यूरिया', 'urea'], ['डीएपी', 'dap'], ['डीएपी खाद', 'dap']]).get(name) ?? name
+  }
+
   async function ask(input) {
     if (proposal) {
       // Only an unambiguous, complete answer can resolve this proposal.
       const decision = input.trim().toLowerCase().replace(/[.!।]+$/, '').trim()
-      if (['yes', 'అవును', 'ಹೌದು', 'ஆம்', 'ஆமாம்', 'हो', 'होय', 'হ্যাঁ'].includes(decision)) return confirm()
-      if (['no', 'కాదు', 'వద్దు', 'ಇಲ್ಲ', 'இல்லை', 'नाही', 'না'].includes(decision)) return close()
+      if (['yes', 'అవును', 'ಹೌದು', 'ஆம்', 'ஆமாம்', 'हो', 'होय', 'হ্যাঁ', 'हाँ', 'हां'].includes(decision)) return confirm()
+      if (['no', 'కాదు', 'వద్దు', 'ಇಲ್ಲ', 'இல்லை', 'नाही', 'না', 'नहीं', 'नही'].includes(decision)) return close()
       setBusy(false)
       answer(t('Say only yes or no, or tap Confirm or Cancel.', 'అవును లేదా కాదు మాత్రమే చెప్పండి. లేదా నిర్ధారించండి లేదా రద్దు నొక్కండి.'))
       return
@@ -235,7 +241,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
         await close()
         reviewEntry(action)
       } else if (action.intent === 'log') {
-        const name = action.item?.trim().toLowerCase()
+        const name = stockName(action.item)
         const selected = name ? fertilizers.find(row => row.item === name) : product
         const missing = name && !farm.inventory.some(row => row.item === name)
         setMissingStock(missing ? { item: name, unit: action.unit } : null)
@@ -253,7 +259,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
       } else {
         const replies = {
           spend: t('Total expenses are {cost}.', `మొత్తం ఖర్చు ${total} రూపాయలు.`, { cost: money(total) }),
-          stock: farm.inventory.filter(row => !action.item || row.item === action.item.trim().toLowerCase())
+          stock: farm.inventory.filter(row => !action.item || row.item === stockName(action.item))
             .map(row => `${row.item}: ${row.quantity} ${row.unit}`).join('. ') || t('No matching stock.', 'ఈ నిల్వ లేదు.'),
           task: (next && t(...next.title)) ?? t('No pending tasks.', 'పనులు లేవు.'),
           history: farm.records.slice(0, 2).map(r => t(...r.title) + ' ' + t(...r.detail)).join('. ') ||
