@@ -6,6 +6,14 @@ Built for the **Sarvam Year-End Hackathon 2026** (Open Initiative).
 
 [Watch the demo](static/public/agrivo-demo.mp4) · [Supported languages](#supported-languages) · [Try a fertilizer entry](#try-a-fertilizer-entry) · [Run locally](#run-locally) · [Voice setup](#voice-setup) · [Vercel](#vercel) · [Data storage](#data-storage) · [API](#api) · [Tests](#tests)
 
+## Demo video
+
+[<img src="static/public/agrivo-poster.jpg" alt="Watch the 61-second agrivo demo" width="640">](static/public/agrivo-demo.mp4)
+
+[Watch or download the 61-second demo (MP4)](static/public/agrivo-demo.mp4) · [English captions](static/public/agrivo-demo.vtt)
+
+The demo shows six languages and walks through a fertilizer entry. Hindi is also available in the app.
+
 ## Supported languages
 
 | Language | Name in the app | Speech locale |
