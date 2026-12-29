@@ -14,7 +14,7 @@ from .db import today
 from .tools import fertilizer_date
 
 router = APIRouter(prefix="/api/assistant")
-Language = Literal["en-IN", "te-IN"]
+Language = Literal["en-IN", "te-IN", "kn-IN", "ta-IN", "mr-IN", "bn-IN"]
 
 
 def api_key():

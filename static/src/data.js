@@ -1,3 +1,4 @@
+import { languages, translate } from './languages'
 export const crops = [
   ['Chilli', 'మిరప'],
   ['Rice', 'వరి'],
@@ -15,10 +16,10 @@ export function taskDate(offset = 0) {
 }
 
 export function dateLabel(date, lang) {
-  if (date === taskDate()) return ['Today', 'ఈ రోజు'][lang]
-  if (date === taskDate(1)) return ['Tomorrow', 'రేపు'][lang]
-  if (date === taskDate(-1)) return ['Yesterday', 'నిన్న'][lang]
-  return new Date(date).toLocaleDateString(lang ? 'te-IN' : 'en-IN', {
+  if (date === taskDate()) return translate(lang, 'Today', 'ఈ రోజు')
+  if (date === taskDate(1)) return translate(lang, 'Tomorrow', 'రేపు')
+  if (date === taskDate(-1)) return translate(lang, 'Yesterday', 'నిన్న')
+  return new Date(date).toLocaleDateString(languages[lang].code + '-IN', {
     timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric',
   })
 }

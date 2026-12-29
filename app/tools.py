@@ -75,8 +75,14 @@ def fertilizer_date(text, current):
     for word, offset in (("today", 0), ("yesterday", -1), ("tomorrow", 1)):
         if re.search(rf"\b{word}\b", text, re.IGNORECASE):
             dates.add(current + timedelta(days=offset))
-    for word, offset in (("నిన్న", -1), ("ఈ రోజు", 0), ("ఈరోజు", 0), ("రేపు", 1)):
-        if word in text:
+    for word, offset in (
+        ("నిన్న", -1), ("ఈ రోజు", 0), ("ఈరోజు", 0), ("రేపు", 1),
+        ("ನಿನ್ನೆ", -1), ("ಇಂದು", 0), ("ನಾಳೆ", 1),
+        ("நேற்று", -1), ("இன்று", 0), ("நாளை", 1),
+        ("काल", -1), ("आज", 0), ("उद्या", 1),
+        ("গতকাল", -1), ("আজ", 0), ("আগামীকাল", 1),
+    ):
+        if re.search(rf"(?<![^\W\d_]){word}(?![\w\u0900-\u0d7f])", text):
             dates.add(current + timedelta(days=offset))
     for value in re.findall(r"\b\d{4}-\d{2}-\d{2}\b", text):
         try:

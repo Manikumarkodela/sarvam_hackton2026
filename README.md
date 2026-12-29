@@ -1,6 +1,6 @@
 ﻿# agrivo
 
-agrivo is a mobile-friendly farm record app for farmers growing any crop. Farmers can speak or type in English or Telugu, review an entry, and confirm it to update their season history, expenses and stock.
+agrivo is a mobile-friendly farm record app for farmers growing any crop. Farmers can speak or type in English, Telugu, Kannada, Tamil, Marathi or Bengali, review an entry, and confirm it to update their season history, expenses and stock.
 
 Built for the **Sarvam Year-End Hackathon 2026** (Open Initiative).
 

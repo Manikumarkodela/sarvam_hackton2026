@@ -3,6 +3,7 @@ import json
 from datetime import date
 from unittest.mock import AsyncMock, Mock
 
+import pytest
 from fastapi.testclient import TestClient
 from livekit import api
 
@@ -29,7 +30,8 @@ def test_voice_review_preserves_application_date(monkeypatch, tmp_path):
     asyncio.run(check())
 
 
-def test_worker_uses_selected_language_from_start(monkeypatch):
+@pytest.mark.parametrize("language", ["en-IN", "te-IN", "kn-IN", "ta-IN", "mr-IN", "bn-IN"])
+def test_worker_uses_selected_language_from_start(monkeypatch, language):
     stt = Mock()
     tts = Mock()
     monkeypatch.setattr(voice.sarvam, "STTRealtime", stt)
@@ -39,11 +41,11 @@ def test_worker_uses_selected_language_from_start(monkeypatch):
     session.start = AsyncMock()
     monkeypatch.setattr(voice, "AgentSession", Mock(return_value=session))
     ctx = Mock()
-    ctx.job.metadata = json.dumps({"language": "te-IN"})
+    ctx.job.metadata = json.dumps({"language": language})
     asyncio.run(voice.entrypoint(ctx))
-    assert stt.call_args.kwargs["language"] == "te-IN"
-    assert tts.call_args.kwargs["target_language_code"] == "te-IN"
-    assert "te-IN" in session.start.call_args.kwargs["agent"].instructions
+    assert stt.call_args.kwargs["language"] == language
+    assert tts.call_args.kwargs["target_language_code"] == language
+    assert language in session.start.call_args.kwargs["agent"].instructions
 
 
 def test_token_is_scoped_to_one_microphone_room(monkeypatch):

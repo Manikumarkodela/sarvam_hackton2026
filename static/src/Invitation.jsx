@@ -1,3 +1,4 @@
+import { languages, translate } from './languages'
 import { useState } from 'react'
 import { Button, Sheet } from './ui'
 import { money, taskDate } from './data'
@@ -9,7 +10,7 @@ export const replies = [
 ]
 
 export function Invitation({ draft, crop, lang, close, save }) {
-  const t = (en, te) => lang ? te : en
+  const t = (en, te) => translate(lang, en, te)
   const [entry, setEntry] = useState(null)
   const [error, setError] = useState('')
   const task = draft.task
@@ -23,10 +24,17 @@ export function Invitation({ draft, crop, lang, close, save }) {
     const time = fields.get('time')
     const wage = fields.get('wage')
     const language = Number(fields.get('language'))
-    const message = language
-      ? `నమస్తే ${worker}, ${date} ${time}కి ${location}లో ${crop[1]} పంటకు ${title} పని చేయడానికి రాగలరా?`
-      : `Hi ${worker}, can you help with ${title} for our ${crop[0]} crop on ${date} at ${time} in ${location}?`
-    const pay = wage ? (language ? ` వేతనం ${money(Number(wage))}.` : ` Wage: ${money(Number(wage))}.`) : ''
+    const field = translate(language, ...crop)
+    const message = [
+      `Hi ${worker}, can you help with ${title} for our ${field} crop on ${date} at ${time} in ${location}?`,
+      `నమస్తే ${worker}, ${date} ${time}కి ${location}లో ${field} పంటకు ${title} పని చేయడానికి రాగలరా?`,
+      `ನಮಸ್ಕಾರ ${worker}, ${date} ರಂದು ${time}ಕ್ಕೆ ${location}ಗೆ ಬಂದು ${field} ಬೆಳೆಯ ${title} ಕೆಲಸಕ್ಕೆ ಸಹಾಯ ಮಾಡುತ್ತೀರಾ?`,
+      `வணக்கம் ${worker}, ${date} அன்று ${time} மணிக்கு ${location} இல் ${field} பயிருக்கான ${title} வேலைக்கு வர முடியுமா?`,
+      `नमस्कार ${worker}, ${date} रोजी ${time} वाजता ${location} येथे ${field} पिकाच्या ${title} कामासाठी याल का?`,
+      `নমস্কার ${worker}, ${date} তারিখে ${time} সময়ে ${location} এসে ${field} ফসলের ${title} কাজে সাহায্য করবেন?`,
+    ][language]
+    const wageLabel = ['Wage', 'వేతనం', 'ಕೂಲಿ', 'கூலி', 'मजुरी', 'মজুরি'][language]
+    const pay = wage ? ` ${wageLabel}: ${money(Number(wage))}.` : ''
     setError('')
     setEntry({ worker, title, date, time, message: message + pay, language, status: 'pending' })
   }
@@ -34,7 +42,7 @@ export function Invitation({ draft, crop, lang, close, save }) {
   return <Sheet title={t('Invite worker', 'కూలీని ఆహ్వానించండి')} close={close}>
     <p className="mb-4 font-semibold">Simulated · WhatsApp</p>
     <p className="mb-4 text-muted">{t('No message or call will be sent.', 'సందేశం లేదా కాల్ పంపబడదు.')}</p>
-    {entry && <blockquote className="rounded-xl bg-leaf p-4" lang={entry.language ? 'te' : 'en'} dir="auto">
+    {entry && <blockquote className="rounded-xl bg-leaf p-4" lang={languages[entry.language].code} dir="auto">
       {entry.message}
     </blockquote>}
     <form hidden={!!entry} onSubmit={review}>
@@ -43,7 +51,7 @@ export function Invitation({ draft, crop, lang, close, save }) {
       </label>
       <p className="mb-4 text-sm text-muted">{t('For shared names, add a distinguishing detail.', 'ఒకే పేరు ఉంటే గుర్తింపు వివరాలు జోడించండి.')}</p>
       <label>{t('Work', 'పని')}
-        <input name="title" required pattern=".*\S.*" maxLength="100" readOnly={!!task} defaultValue={task?.title[lang] || draft.title || ''} />
+        <input name="title" required pattern=".*\S.*" maxLength="100" readOnly={!!task} defaultValue={(task && t(...task.title)) || draft.title || ''} />
       </label>
       <label>{t('Date', 'తేదీ')}
         <input name="date" type="date" required min={taskDate()} readOnly={!!task} defaultValue={task?.date || draft.date || ''} />
@@ -60,7 +68,7 @@ export function Invitation({ draft, crop, lang, close, save }) {
       <label>{t('Worker’s language', 'కూలీ భాష')}
         <select name="language" required defaultValue="">
           <option disabled value="">{t('Choose a language', 'భాష ఎంచుకోండి')}</option>
-          <option value="0">English</option><option value="1">తెలుగు</option>
+          {languages.map(({ code, name }, i) => <option key={code} value={i}>{name}</option>)}
         </select>
       </label>
       <div className="review-actions">

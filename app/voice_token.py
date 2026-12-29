@@ -1,7 +1,7 @@
 import json
 import os
 from datetime import timedelta
-from typing import Literal
+from .sarvam import Language
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -13,7 +13,7 @@ router = APIRouter()
 
 class VoiceRequest(BaseModel):
     farm: UUID
-    language: Literal["en-IN", "te-IN"] = "en-IN"
+    language: Language = "en-IN"
     crop: str = Field(pattern=r"^[a-z][a-z0-9-]{0,49}$")
     season: str = Field(pattern=r"^[a-z0-9-]{1,40}$")
     next_task: str = Field(default="", max_length=300)

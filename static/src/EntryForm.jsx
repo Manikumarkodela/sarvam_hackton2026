@@ -1,10 +1,11 @@
+import { translate } from './languages'
 import { useState } from 'react'
 import { Button, Sheet } from './ui'
 import { taskDate, dateLabel, money } from './data'
 import { Check, X } from 'lucide-react'
 
 export function EntryForm({ draft, lang, close, save, url, saveLedger }) {
-  const t = (en, te) => lang ? te : en
+  const t = (en, te) => translate(lang, en, te)
   const task = draft.intent === 'add_task'
   const labor = draft.intent === 'log_labor'
   const [busy, setBusy] = useState(false)
@@ -72,7 +73,7 @@ export function EntryForm({ draft, lang, close, save, url, saveLedger }) {
         {labor ? <>
           <div><dt>{t('Workers', 'కూలీలు')}</dt><dd>{entry.quantity}</dd></div>
           <div><dt>{t('Wage per worker', 'ఒక్కరికి వేతనం')}</dt><dd>{money(entry.price)}</dd></div>
-        </> : <div><dt>{task ? t('Task', 'పని') : t('Expense', 'ఖర్చు')}</dt><dd dir="auto">{entry.title[lang]}</dd></div>}
+        </> : <div><dt>{task ? t('Task', 'పని') : t('Expense', 'ఖర్చు')}</dt><dd dir="auto">{t(...entry.title)}</dd></div>}
         <div><dt>{t('Date', 'తేదీ')}</dt><dd>{entry.date}</dd></div>
         {entry.time && <div><dt>{t('Time', 'సమయం')}</dt><dd>{entry.time}</dd></div>}
         {!task && <div><dt>{t('Amount', 'మొత్తం')}</dt><dd>{money(entry.cost)}</dd></div>}

@@ -1,3 +1,4 @@
+import { languages, translate } from './languages'
 import { useEffect, useRef, useState } from 'react'
 import { Send, AudioLines, EllipsisVertical, Sprout, Package, CalendarDays, CheckCircle2, CircleAlert, Keyboard, LoaderCircle, Mic, Square, Volume2, X, Check } from 'lucide-react'
 import { Button, Sheet } from './ui'
@@ -45,13 +46,13 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
   const voice = useRef(null)
   const request = useRef(null)
   const deciding = useRef(false)
-  const t = (en, te) => lang ? te : en
+  const t = (en, te, fields) => translate(lang, en, te, fields)
   const rateMessage = t('Too many requests. Wait a few minutes and try again.', 'చాలా అభ్యర్థనలు వచ్చాయి. కొన్ని నిమిషాల తర్వాత మళ్లీ ప్రయత్నించండి.')
   const playback = useRef(null)
   const recording = useRef(null)
   const [loadingAudio, setLoadingAudio] = useState(false)
   const generation = useRef(0)
-  const language = lang ? 'te-IN' : 'en-IN'
+  const language = languages[lang].code + '-IN'
   const [warning, setWarning] = useState('')
   const next = farm.tasks.find(task => !task.done)
   const question = t('What would you like to know?', 'ఏం తెలుసుకోవాలి?')
@@ -157,12 +158,11 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
       })
       if (response.status === 409) {
         const { detail } = await response.json()
-        answer(t(`Only ${detail.available} ${selected.unit} available. Enter less.`, `${detail.available} మాత్రమే ఉన్నాయి. తక్కువ పరిమాణం చెప్పండి.`), 'error')
+        answer(t('Only {amount} available. Enter less.', `${detail.available} మాత్రమే ఉన్నాయి. తక్కువ పరిమాణం చెప్పండి.`, { amount: detail.available + " " + selected.unit }), 'error')
       } else if (response.ok) {
         const data = await response.json()
         setProposal({ ...data, quantity: value })
-        answer(t(`Save ${value} ${data.unit} of ${data.item} on ${data.date} for ${money(data.cost)}? ${data.remaining} ${data.unit} left. Tap the mic and say yes or no.`,
-          `${data.date} · ${data.item} ${value} ${data.unit}. ఖర్చు ${data.cost} రూపాయలు. మిగిలింది ${data.remaining} ${data.unit}. నమోదు చేయనా? మైక్ నొక్కి అవును లేదా కాదు చెప్పండి.`))
+        answer(t('Save {amount} of {item} on {day} for {cost}? {balance} left. Tap the mic and say yes or no.', `${data.date} · ${data.item} ${value} ${data.unit}. ఖర్చు ${data.cost} రూపాయలు. మిగిలింది ${data.remaining} ${data.unit}. నమోదు చేయనా? మైక్ నొక్కి అవును లేదా కాదు చెప్పండి.`, { amount: value + " " + data.unit, item: data.item, day: data.date, cost: money(data.cost), balance: data.remaining + " " + data.unit }))
       } else throw new Error()
     } catch {
       if (controller.signal.aborted) return
@@ -185,7 +185,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
         const { detail } = await r.json()
         setProposal(null)
         answer(detail.reason === 'stock'
-          ? t(`Only ${detail.available} ${proposal.unit} available. Review again.`, `${detail.available} మాత్రమే ఉన్నాయి. మళ్లీ చూడండి.`)
+          ? t('Only {amount} available. Review again.', `${detail.available} మాత్రమే ఉన్నాయి. మళ్లీ చూడండి.`, { amount: detail.available + " " + proposal.unit })
           : t('The proposal changed. Review again.', 'వివరాలు మారాయి. మళ్లీ చూడండి.'), 'error')
         return
       }
@@ -209,8 +209,8 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
     if (proposal) {
       // Only an unambiguous, complete answer can resolve this proposal.
       const decision = input.trim().toLowerCase().replace(/[.!।]+$/, '').trim()
-      if (['yes', 'అవును'].includes(decision)) return confirm()
-      if (['no', 'కాదు', 'వద్దు'].includes(decision)) return close()
+      if (['yes', 'అవును', 'ಹೌದು', 'ஆம்', 'ஆமாம்', 'हो', 'होय', 'হ্যাঁ'].includes(decision)) return confirm()
+      if (['no', 'కాదు', 'వద్దు', 'ಇಲ್ಲ', 'இல்லை', 'नाही', 'না'].includes(decision)) return close()
       setBusy(false)
       answer(t('Say only yes or no, or tap Confirm or Cancel.', 'అవును లేదా కాదు మాత్రమే చెప్పండి. లేదా నిర్ధారించండి లేదా రద్దు నొక్కండి.'))
       return
@@ -248,15 +248,15 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
           answer(t('How much fertilizer did you have before use, and what was the price per unit?', 'వాడకానికి ముందు ఎంత ఎరువు ఉంది? యూనిట్ ధర ఎంత?'))
         } else if (valid && entryDate) await preview(valid, selected, entryDate)
         else if (!selected) answer(t('Which fertilizer did you use?', 'ఏ ఎరువు వేశారు?'))
-        else if (!valid) answer(t(`How many ${selected.unit} of ${selected.item} did you use?`, `${selected.item} ఎన్ని ${selected.unit} వేశారు?`))
+        else if (!valid) answer(t('How many {unit} of {item} did you use?', `${selected.item} ఎన్ని ${selected.unit} వేశారు?`, { unit: selected.unit, item: selected.item }))
         else answer(t('When did you apply the fertilizer?', 'ఎరువు ఎప్పుడు వేశారు?'))
       } else {
         const replies = {
-          spend: t(`Total expenses are ${money(total)}.`, `మొత్తం ఖర్చు ${total} రూపాయలు.`),
+          spend: t('Total expenses are {cost}.', `మొత్తం ఖర్చు ${total} రూపాయలు.`, { cost: money(total) }),
           stock: farm.inventory.filter(row => !action.item || row.item === action.item.trim().toLowerCase())
             .map(row => `${row.item}: ${row.quantity} ${row.unit}`).join('. ') || t('No matching stock.', 'ఈ నిల్వ లేదు.'),
-          task: next?.title[lang] ?? t('No pending tasks.', 'పనులు లేవు.'),
-          history: farm.records.slice(0, 2).map(r => r.title[lang] + ' ' + r.detail[lang]).join('. ') ||
+          task: (next && t(...next.title)) ?? t('No pending tasks.', 'పనులు లేవు.'),
+          history: farm.records.slice(0, 2).map(r => t(...r.title) + ' ' + t(...r.detail)).join('. ') ||
             t('No entries yet.', 'ఇంకా వివరాలు లేవు.'),
           advice: t('Please ask an agriculture officer.', 'వ్యవసాయ అధికారిని అడగండి.'),
         }
@@ -310,7 +310,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
       return
     }
     voice.current = module.startVoice({
-      url, language, nextTask: next ? [next.title[lang], next.date, next.time].filter(Boolean).join(' ') : '',
+      url, language, nextTask: next ? [t(...next.title), next.date, next.time].filter(Boolean).join(' ') : '',
       extraSpend, status: setVoiceState, transcript: setConversation,
       error: code => setWarning(errors[code]),
       review: entry => {
@@ -491,7 +491,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
           {voiceState ? <div className="voice-status" role="status">
             <div className="voice-indicator"><Mic size={40} /></div>
             <h2>{status}</h2>
-            <span>{voiceLabel} · {t('English', 'తెలుగు')}</span>
+            <span>{voiceLabel} · {languages[lang].name}</span>
           </div> : (!proposal || busy || listening || outcome || reply) &&
             <div className={'agent-turn ' + outcome} role="status">
               <div className={'response ' + outcome}>
@@ -545,8 +545,8 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
           <Button disabled={!product || busy || listening}>{t('Review', 'చూడండి')}</Button>
         </form> : <>
           <div className="assistant-shortcuts">
-            <Button disabled={busy || listening} onClick={() => ask(prompts[1][lang])}><Package size={18} />{t('Check stock', 'నిల్వ చూడండి')}</Button>
-            <Button disabled={busy || listening} onClick={() => ask(prompts[2][lang])}><CalendarDays size={18} />{t('Next task', 'తర్వాత పని')}</Button>
+            <Button disabled={busy || listening} onClick={() => ask(t(...prompts[1]))}><Package size={18} />{t('Check stock', 'నిల్వ చూడండి')}</Button>
+            <Button disabled={busy || listening} onClick={() => ask(t(...prompts[2]))}><CalendarDays size={18} />{t('Next task', 'తర్వాత పని')}</Button>
           </div>
           <form className="question-form" onSubmit={event => {
             event.preventDefault()
@@ -565,7 +565,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
           <details className="assistant-examples">
             <summary className="cursor-pointer">{t('Example questions', 'ఉదాహరణ ప్రశ్నలు')}</summary>
             <div className="mt-3 grid gap-2">
-            {[prompts[0], prompts[3]].map(prompt => <Button disabled={busy || listening} key={prompt[0]} variant="outline" onClick={() => ask(prompt[lang])}>{prompt[lang]}</Button>)}
+            {[prompts[0], prompts[3]].map(prompt => <Button disabled={busy || listening} key={prompt[0]} variant="outline" onClick={() => ask(t(...prompt))}>{t(...prompt)}</Button>)}
             </div>
           </details>
         </>}
