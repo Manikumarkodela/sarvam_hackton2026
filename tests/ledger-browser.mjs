@@ -12,6 +12,7 @@ try {
     const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata' }).format(new Date())
     return new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10)
   })
+  await page.route('**/api/voice/token', route => route.fulfill({ status: 503 }))
   await page.route('**/api/assistant/intent', route => {
     const { text } = route.request().postDataJSON()
     const fields = text.includes('urea') ? { item: 'urea', unit: 'kg', quantity: 5, date: yesterday } :
@@ -52,6 +53,13 @@ try {
   await button('Menu').click()
   await button('Video').click()
   await page.locator('video').waitFor()
+  const video = page.locator('video')
+  await video.evaluate(async player => {
+    player.muted = true
+    await player.play()
+  })
+  await page.waitForFunction(() => document.querySelector('video').currentTime > 0.5)
+  assert.ok(await video.evaluate(player => player.videoWidth > 0 && player.duration >= 53))
   await page.keyboard.press('Escape')
   await button('Setup now').first().click()
   await page.getByRole('dialog', { name: 'Setup now' }).waitFor()
@@ -104,8 +112,13 @@ try {
     await page.keyboard.press('Escape')
   }
   await checkStock(40)
+  async function openAssistant() {
+    await button('Tap to speak').click()
+    await page.getByText('Set LiveKit credentials on the server.').waitFor()
+    await page.getByLabel('What would you like to know?').waitFor()
+  }
   async function review(withDate, remaining = 35) {
-    await page.getByLabel('Type a question').click()
+    await openAssistant()
     const date = page.getByLabel('Application date')
     if (withDate) {
       await page.getByLabel('What would you like to know?').fill('I used DAP yesterday')
@@ -151,7 +164,7 @@ try {
   await button('Undo last entry').click()
   await button('Confirm undo').click()
   await checkStock(35)
-  await page.getByLabel('Type a question').click()
+  await openAssistant()
   await page.getByLabel('What would you like to know?').fill('I used 5 kg of urea yesterday')
   await button('Ask').click()
   await page.getByText(/what was the price per unit/).waitFor()
@@ -170,7 +183,7 @@ try {
   await button('Save alert').click()
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
   assert.equal(await page.getByText(/Urea running low/).count(), 0)
-  await page.getByLabel('Type a question').click()
+  await openAssistant()
   await page.getByLabel('What would you like to know?').fill('I used 5 kg of urea yesterday')
   await button('Ask').click()
   await button('Confirm').click()

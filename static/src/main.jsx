@@ -3,7 +3,7 @@ import { deleteFarm, ledgerUrl, viewOf } from './ledger'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowRight, ArrowUp, BookOpen, CalendarDays, Check, ChevronDown, Clock3, Mic, PlayCircle,
-  Leaf, Menu, Plus, Sprout, Wallet, CheckCircle2, Users,
+  Leaf, Menu, Plus, Sprout, Wallet, House, Settings, Package, ChevronRight, CheckCircle2, Users,
 } from 'lucide-react'
 import { Button, Sheet } from './ui'
 import { Assistant } from './Assistant'
@@ -16,7 +16,7 @@ import './style.css'
 import './header.css'
 
 const pages = [
-  ['home', Sprout, 'My farm', 'నా పొలం'],
+  ['home', House, 'My farm', 'నా పొలం'],
   ['memory', BookOpen, 'History', 'చరిత్ర'],
   ['expenses', Wallet, 'Expenses', 'ఖర్చులు'],
   ['tasks', CalendarDays, 'Tasks', 'పనులు'],
@@ -225,8 +225,8 @@ function App() {
   function summary(Icon, label, value, destination, color, fertilizer = false) {
     return <button className="summary" onClick={() => navigate(destination, fertilizer)}>
       <span className={'symbol ' + color}><Icon /></span>
-      <span><span className="block text-muted">{label}</span><strong>{value}</strong></span>
-      <ArrowRight className="ml-auto text-muted" size={19} />
+      <span>{label}</span><strong>{value}</strong>
+      <ChevronRight className="text-muted" size={18} />
     </button>
   }
 
@@ -280,32 +280,34 @@ function App() {
       {storageError && <p role="alert">{t('Could not save to this browser.', 'ఈ బ్రౌజర్‌లో భద్రపరచలేకపోయాం.')}</p>}
       {!url ? <Landing configured={configured} t={t} setup={openFarm} /> : <>
       <div className="wrap farm-heading">
-        <h1>{pages.find(item => item[0] === page)?.[lang + 2]}</h1>
+        <h1 aria-label={home ? t('My farm', 'నా పొలం') : undefined}>{home ? <><bdi>{profile.farm}</bdi>
+          <small>{profile.area} {profile.areaUnit}</small></> : pages.find(item => item[0] === page)?.[lang + 2]}</h1>
         {cropButton}
-        <Button variant="outline" onClick={() => setDialog('setup')}>{t('Settings', 'సెట్టింగులు')}</Button>
-        {home && profile.farm && <strong className="w-full">{profile.farm} · {profile.area} {profile.areaUnit}</strong>}
+        <Button variant="ghost" className="farm-settings" aria-label={t('Settings', 'సెట్టింగులు')}
+          onClick={() => setDialog('setup')}><Settings size={21} /></Button>
       </div>
-      {home && <Assistant key={lang} {...{ lang, farm, total, url, extraSpend }} save={saveLedger}
+      {home && <Assistant key={lang} {...{ lang, farm, total, url, extraSpend }} save={saveLedger} crop={crops[crop][lang]} area={profile.area + " " + profile.areaUnit}
         open={voice} setOpen={setVoice} reviewEntry={draft => { setVoice(false); setDialog(draft) }} />}
       <div className="wrap content">
+        {home && <h2 className="mb-2">{t('Season overview', 'సీజన్ వివరాలు')}</h2>}
         {home && <div className="summaries">
           {summary(Wallet, t('Expenses', 'ఖర్చులు'), money(total), 'expenses', 'gold')}
           <button className="summary" onClick={() => setDialog('inventory')}>
-            <span className="symbol green"><Sprout /></span>
-            <span><span className="block text-muted">{t('Farm stock', 'పొలం నిల్వ')}</span>
-              <strong>{farm.inventory.length} {t('products', 'ఉత్పత్తులు')}</strong></span>
-            <ArrowRight className="ml-auto text-muted" size={19} />
+            <span className="symbol green"><Package /></span>
+            <span>{t('Farm stock', 'పొలం నిల్వ')}</span>
+            <strong>{farm.inventory.length} {farm.inventory.length === 1 ? t('product', 'ఉత్పత్తి') : t('products', 'ఉత్పత్తులు')}</strong>
+            <ChevronRight className="text-muted" size={18} />
           </button>
-          {summary(CalendarDays, t('Tasks', 'పనులు'), pending.length, 'tasks', 'clay')}
+          {summary(CalendarDays, t('Tasks', 'పనులు'), pending.length + ' ' + t('pending', 'పెండింగ్'), 'tasks', 'clay')}
         </div>}
         {home && farm.inventory.filter(row => row.threshold && row.quantity < row.threshold).map(row =>
           <p key={row.item} role="status" className="my-3 font-semibold text-amber-900">
             {row.item[0].toUpperCase() + row.item.slice(1)} {t('running low', 'నిల్వ తగ్గుతోంది')} · {row.quantity} {row.unit}
           </p>)}
+        {home && <Button variant="ghost" className="stock-action" onClick={() => setDialog('stock')}>
+          <Plus size={18} />{t('Add starting stock', 'ప్రారంభ నిల్వ జోడించండి')}
+        </Button>}
         {(home || page === 'tasks' || page === 'expenses') && <div className="quick-add">
-          {home && <Button variant="outline" onClick={() => setDialog('stock')}>
-            <Plus size={18} />{t('Add starting stock', 'ప్రారంభ నిల్వ జోడించండి')}
-          </Button>}
           {page !== 'expenses' && <Button variant="outline" onClick={() => setDialog({ intent: 'add_task' })}>
             <Plus size={18} />{t('Add task', 'పని జోడించండి')}
           </Button>}
@@ -389,6 +391,10 @@ function App() {
       </>}
     </main>
 
+    {url && <nav className="farm-nav" aria-label={t('Farm pages', 'పొలం పేజీలు')}>
+      {pages.map(([id, Icon, en, te]) => <button key={id} aria-current={page === id ? 'page' : undefined}
+        onClick={() => navigate(id)}><Icon size={21} aria-hidden="true" />{t(en, te)}</button>)}
+    </nav>}
     <footer className="bg-forest text-paper">
       <div className="wrap py-8 md:py-12">
         <div className="flex flex-wrap items-start justify-between gap-6">
@@ -447,10 +453,14 @@ function App() {
     {dialog === 'menu' && <Sheet title={t('Menu', 'మెనూ')} close={close}>
       <div className="menu-links">{navigation}</div>
     </Sheet>}
-    {dialog === 'video' && <Sheet title={t('Video', 'వీడియో')} close={close}>
-      <video controls playsInline preload="metadata" className="w-full" src="/agrivo-demo.webm">
+    {dialog === 'video' && <Sheet className="demo-sheet" title={t('agrivo demo', 'agrivo డెమో')} close={close}>
+      <video controls playsInline preload="metadata" poster="/agrivo-poster.jpg"
+        aria-label={t('agrivo demo', 'agrivo డెమో')} className="w-full" width="1280" height="800">
+        <source src="/agrivo-demo.mp4" type="video/mp4" />
+        <source src="/agrivo-demo.webm" type="video/webm" />
         <track kind="captions" src="/agrivo-demo.vtt" srcLang="en" label="English" default />
       </video>
+      <a className="link mt-2" href="/agrivo-demo.mp4" download>{t('Download video (MP4)', 'వీడియో డౌన్‌లోడ్ (MP4)')}</a>
     </Sheet>}
     {dialog === 'undo' && latest && <Sheet title={t('Undo last entry', 'చివరి నమోదును రద్దు చేయండి')} close={close}>
       <p>{latest.title[lang]} · {latest.date} · {latest.detail[lang]} · {money(latest.cost)}</p>

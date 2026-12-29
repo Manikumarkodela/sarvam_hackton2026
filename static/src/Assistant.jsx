@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CheckCircle2, CircleAlert, Keyboard, LoaderCircle, Mic, Square, Volume2, X, Check } from 'lucide-react'
+import { Send, AudioLines, EllipsisVertical, Sprout, Package, CalendarDays, CheckCircle2, CircleAlert, Keyboard, LoaderCircle, Mic, Square, Volume2, X, Check } from 'lucide-react'
 import { Button, Sheet } from './ui'
 import { money, taskDate } from './data'
 import { VoiceOrb } from './VoiceOrb'
@@ -22,7 +22,7 @@ async function remote(endpoint, body, signal, type = 'application/json') {
   return response.json()
 }
 
-export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewEntry, extraSpend }) {
+export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewEntry, extraSpend, crop, area }) {
   const [listening, setListening] = useState(false)
   const [text, setText] = useState('')
   const [reply, setReply] = useState('')
@@ -41,6 +41,7 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
   const [voiceState, setVoiceState] = useState('')
   const [conversation, setConversation] = useState([])
   const turns = useRef([])
+  const log = useRef(null)
   const voice = useRef(null)
   const request = useRef(null)
   const deciding = useRef(false)
@@ -52,6 +53,10 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
   const [warning, setWarning] = useState('')
   const next = farm.tasks.find(task => !task.done)
   const question = t('What would you like to know?', 'ఏం తెలుసుకోవాలి?')
+
+  useEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight
+  }, [open, conversation, text, reply, voiceState, busy, listening, warning])
 
   useEffect(() => () => {
     voice.current?.()
@@ -194,6 +199,10 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
     request.current?.abort()
     const controller = new AbortController()
     request.current = controller
+    if (text && reply && !quantity) {
+      setConversation(previous => [...previous, { mine: true, text }, { mine: false, text: reply }])
+    }
+    setReply('')
     setText(input)
     setOutcome('')
     setOpen(true)
@@ -346,6 +355,10 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       if (version !== generation.current) return abort()
+      if (text && reply && !proposal && !quantity) {
+        setConversation(previous => [...previous, { mine: true, text }, { mine: false, text: reply }])
+      }
+      setReply('')
       setText('')
       mic.current = { abort, stop() {
         if (stopping || finished) return
@@ -421,19 +434,11 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
     listening || voiceState === 'listening' ? Mic : busy || voiceState === 'thinking' || voiceState === 'connecting' ? LoaderCircle : null
   return (
     <section className="landscape" aria-label={t('Voice assistant', 'వాయిస్ సహాయకుడు')}>
-      <div className="wrap hero">
-        <div className="voice">
-          <h2>{t('Tap to speak', 'మాట్లాడటానికి నొక్కండి')}</h2>
-          <button className="voice-control" aria-label={voiceLabel} onClick={conversationMode}>
-            <VoiceOrb />
-            <span className={`mic ${voiceState ? 'listening' : ''}`}>
-              <Mic strokeWidth={1.8} aria-hidden="true" />
-            </span>
-          </button>
-          <button aria-label={t('Type a question', 'ప్రశ్న టైప్ చేయండి')} className="type-action" onClick={() => setOpen(true)}>
-            <Keyboard size={23} aria-hidden="true" />{t('Type', 'టైప్ చేయండి')}
-          </button>
-        </div>
+      <div className="wrap voice">
+        <h2 id="speak-label">{t('Tap to speak', 'మాట్లాడటానికి నొక్కండి')}</h2>
+        <button className="voice-control" aria-labelledby="speak-label" onClick={conversationMode}>
+          <VoiceOrb />
+        </button>
       </div>
       {open && addingStock && <OpeningStock t={t} url={url} fertilizer={missingStock}
         close={() => setAddingStock(false)} save={data => {
@@ -447,21 +452,41 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
           setReply(date ? t('Check the quantity used.', 'వాడిన పరిమాణం చూడండి.') :
             t('When did you apply the fertilizer?', 'ఎరువు ఎప్పుడు వేశారు?'))
         }} />}
-      {open && !addingStock && <Sheet title={proposal ? t('Review fertilizer use', 'ఎరువు వాడకం తనిఖీ') : t('Farm assistant', 'రైతు సహాయకుడు')} close={close}>
-        {conversation.length > 0 && <div className="mb-4 max-h-64 overflow-y-auto" role="log">
-          {conversation.map(({ mine, text }, index) => <p key={index} className="mb-2">
-            <strong>{mine ? t('You', 'మీరు') : 'agrivo'}</strong> <bdi>{text}</bdi>
-          </p>)}
-        </div>}
-        <div role="status" aria-atomic="true" className="mb-4">
-          {text && <p className="mb-2 text-muted" dir="auto">{text}</p>}
-          {(!proposal || busy || listening || outcome || reply) && <div className={`response ${outcome}`}>
-            {StatusIcon && <StatusIcon aria-hidden="true" size={23} />}
-            <p dir="auto">{status || question}</p>
-          </div>}
+      {open && !addingStock && <Sheet assistant
+        title={proposal ? t('Review fertilizer use', 'ఎరువు వాడకం తనిఖీ') : t('Farm assistant', 'రైతు సహాయకుడు')}
+        close={close} options={!voiceState && !proposal && <details className="assistant-options">
+          <summary aria-label={t('Recording options', 'రికార్డింగ్ ఎంపికలు')}><EllipsisVertical /></summary>
+          <label>
+            <input type="checkbox" checked={manual} disabled={busy || listening} onChange={event => setManual(event.target.checked)} />
+            {t('Long recording · tap Stop when finished', 'దీర్ఘ రికార్డింగ్ · పూర్తయ్యాక ఆపండి')}
+          </label>
+        </details>}>
+        <div className="assistant-context"><Sprout size={18} />{crop} · {area}</div>
+        <div className="assistant-log" ref={log} role="log">
+          {conversation.map(({ mine, text }, index) => <div key={index} className={mine ? 'user-turn' : 'agent-turn'}>
+            <bdi>{text}</bdi>
+          </div>)}
+          {text && <div className="user-turn"><bdi>{text}</bdi></div>}
+          {voiceState ? <div className="voice-status" role="status">
+            <div className="voice-indicator"><Mic size={40} /></div>
+            <h2>{status}</h2>
+            <span>{voiceLabel} · {t('English', 'తెలుగు')}</span>
+          </div> : (!proposal || busy || listening || outcome || reply) &&
+            <div className={'agent-turn ' + outcome} role="status">
+              <div className={'response ' + outcome}>
+                {StatusIcon && <StatusIcon aria-hidden="true" size={23} />}
+                <p dir="auto">{status || question}</p>
+              </div>
+              {reply && !listening && !busy && <Button variant="ghost" aria-label={t('Repeat', 'మళ్లీ వినండి')} onClick={() => speak(reply)}>
+                <Volume2 size={19} />{t('Listen', 'వినండి')}
+              </Button>}
+            </div>}
+          {warning && <p className="response error" role="alert"><CircleAlert size={22} aria-hidden="true" />{warning}</p>}
         </div>
-        {warning && <p className="response error" role="alert"><CircleAlert size={22} aria-hidden="true" />{warning}</p>}
-        {voiceState ? <Button onClick={conversationMode}><Square size={18} />{t('End voice session', 'వాయిస్ ముగించండి')}</Button> : <>
+        {voiceState ? <div className="assistant-controls">
+          <Button className="end-session" onClick={conversationMode}><Square size={18} />{t('End voice session', 'వాయిస్ ముగించండి')}</Button>
+          <Button variant="ghost" onClick={conversationMode}><Keyboard size={20} />{t('Type a question', 'ప్రశ్న టైప్ చేయండి')}</Button>
+        </div> : <div className="assistant-controls">
         {proposal ? <>
           <dl className="review-details">
             <div><dt>{t('Date', 'తేదీ')}</dt><dd>{proposal.date}</dd></div>
@@ -495,35 +520,38 @@ export function Assistant({ lang, farm, total, url, save, open, setOpen, reviewE
           </label>}
           <Button disabled={!product || busy || listening}>{t('Review', 'చూడండి')}</Button>
         </form> : <>
+          <div className="assistant-shortcuts">
+            <Button disabled={busy || listening} onClick={() => ask(prompts[1][lang])}><Package size={18} />{t('Check stock', 'నిల్వ చూడండి')}</Button>
+            <Button disabled={busy || listening} onClick={() => ask(prompts[2][lang])}><CalendarDays size={18} />{t('Next task', 'తర్వాత పని')}</Button>
+          </div>
           <form className="question-form" onSubmit={event => {
             event.preventDefault()
-            ask(event.currentTarget.elements.query.value)
+            const input = event.currentTarget.elements.query
+            if (input.value.trim()) ask(input.value)
+            input.value = ''
           }}>
-            <textarea rows="2" dir="auto" disabled={busy || listening} name="query" required maxLength={1500} aria-label={question} placeholder={question}
+            <textarea rows="1" dir="auto" disabled={busy || listening} name="query" required maxLength={1500} aria-label={question} placeholder={t('Ask agrivo…', 'agrivoని అడగండి…')}
               onKeyDown={event => {
                 if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
                 event.preventDefault()
                 event.currentTarget.form.requestSubmit()
               }} />
-            <Button className="shrink-0" disabled={busy || listening}>{t('Ask', 'అడగండి')}</Button>
+            <Button className="shrink-0" aria-label={t('Ask', 'అడగండి')} disabled={busy || listening}><Send size={20} /></Button>
           </form>
-          <details className="mt-3">
+          <details className="assistant-examples">
             <summary className="cursor-pointer">{t('Example questions', 'ఉదాహరణ ప్రశ్నలు')}</summary>
             <div className="mt-3 grid gap-2">
-            {prompts.map(prompt => <Button disabled={busy || listening} key={prompt[0]} variant="outline" onClick={() => ask(prompt[lang])}>{prompt[lang]}</Button>)}
+            {[prompts[0], prompts[3]].map(prompt => <Button disabled={busy || listening} key={prompt[0]} variant="outline" onClick={() => ask(prompt[lang])}>{prompt[lang]}</Button>)}
             </div>
           </details>
         </>}
-        {!proposal && <label className="mt-4 flex min-h-12 items-center gap-2">
-          <input type="checkbox" checked={manual} disabled={busy || listening} onChange={event => setManual(event.target.checked)} />
-          {t('Long recording · tap Stop when finished', 'దీర్ఘ రికార్డింగ్ · పూర్తయ్యాక ఆపండి')}
-        </label>}
-        <div className="mt-5 flex flex-wrap items-center gap-2">
-          {!proposal && !quantity && <Button disabled={busy || listening} onClick={conversationMode}>{voiceLabel}</Button>}
+        <div className="assistant-buttons">
           <Button disabled={busy} onClick={listen}>{listening ? <Square size={18} /> : <Mic size={18} />}{listening ? t('Stop', 'ఆపండి') : label}</Button>
-          {reply && !listening && !busy && <Button variant="ghost" aria-label={t('Repeat', 'మళ్లీ వినండి')} onClick={() => speak(reply)}><Volume2 /></Button>}
+          {!proposal && !quantity && <Button disabled={busy || listening} onClick={conversationMode}>
+            <AudioLines size={19} />{voiceLabel}
+          </Button>}
         </div>
-        </>}
+        </div>}
       </Sheet>}
     </section>
   )

@@ -4,7 +4,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
-AGENT_NAME = "kisanmitra"
+AGENT_NAME = "agrivo"
 
 
 def session_seconds():

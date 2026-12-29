@@ -1,83 +1,147 @@
-# agrivo
+﻿# agrivo
 
-agrivo helps farmers record fieldwork and check expenses, fertilizer stock and upcoming tasks by speaking or typing. The mobile-friendly website supports English and Telugu and is designed for farmers growing any crop.
+agrivo is a mobile-friendly farm record app for farmers growing any crop. Farmers can speak or type in English or Telugu, review an entry, and confirm it to update their season history, expenses and stock.
 
 Built for the **Sarvam Year-End Hackathon 2026** (Open Initiative).
 
-## Try the assistant
+[Watch the demo](static/public/agrivo-demo.mp4) · [Try a fertilizer entry](#try-a-fertilizer-entry) · [Run locally](#run-locally) · [Voice setup](#voice-setup) · [Vercel](#vercel) · [Data storage](#data-storage) · [API](#api) · [Tests](#tests)
 
-Select **Setup now**, choose a crop and a language, then press **Continue**. New farms start with no entries, zero expenses, no stock and no tasks. Tap the microphone to speak or **Type** to enter a question.
+## Try a fertilizer entry
 
-### Record a fertilizer application
+1. Select **Setup now**, choose a language and crop, fill in the required farm details and press **Continue**.
+2. Select **Add starting stock**. Choose **Fertilizer**, enter **Urea**, select **kg**, and enter **40 kg** at **₹28 per kg**. Select **Review**, then **Confirm**. Starting stock adds no expense.
+3. Tap the glowing circle on **My farm**, choose **Type a question** in the assistant, then open **Example questions** → **Log fertilizer use**. Choose Urea, select the application date and enter **5 kg**. Select **Review**.
+4. Check the proposed cost of **₹140** and remaining stock of **35 kg**. Select **Confirm** or say “yes” using **Say yes or no**. Select **Cancel** or say “no” to discard the proposal.
 
-1. Select **Add starting stock**, enter the actual quantity and price per kg, then review and confirm.
-2. Open **Type**, expand **Example questions**, and select **Log urea use**. For example, if you have 40 kg at Rs 28 per kg, entering 5 kg and selecting **Review** shows a cost of Rs 140 and 35 kg remaining.
-3. Select **Confirm** to add the application to History, update stock and increase the season’s expenses by ₹140. Select **Cancel** to leave all three unchanged.
+| Result on a new farm | Before confirmation | After confirmation |
+| --- | ---: | ---: |
+| Fertilizer entries in History | 0 | 1 |
+| Season expenses | ₹0 | ₹140 |
+| Urea remaining | 40 kg | 35 kg |
 
-If the requested quantity exceeds available stock, the assistant explains how much is available and asks for a smaller quantity.
+If you request more than the available stock, agrivo shows how much remains and asks for a smaller quantity.
 
-## What you can do today
+## What else you can do
 
-- **History** shows recent fieldwork and lets you filter by fertilizer use.
-- **Expenses** shows the season total and individual costs.
-- **Tasks** lets you add work to the schedule and mark it complete.
+| Feature | How to use it |
+| --- | --- |
+| History | Review recent entries and filter by fertilizer use. |
+| Expenses | Check the season total, add an expense or record labour wages using the worker count and wage per worker. |
+| Farm stock | Add supplies, update prices and set low-stock alerts. |
+| Tasks | Schedule work, mark it complete and ask “What is my next task?” |
+| Worker invitations | Review a simulated WhatsApp invitation and record a response. The app sends no messages or calls. |
 
-## How it works
+## Run locally
 
-The React interface uses Tailwind CSS and shadcn/ui. Speech recognition and spoken replies depend on browser support. The assistant matches common questions and sends fertilizer quantities to FastAPI at `POST /api/preview`. Python checks stock and calculates the cost before the farmer confirms the entry.
+Use Python 3.12, Node.js 22 and npm. Run the following PowerShell commands from the repository root.
 
-## Planned Sarvam and SQLite integration
-
-The next phase will use Sarvam for speech and request interpretation, and SQLite for permanent farm records. Planned features include asking for missing details and calculating labour costs from worker counts and wages.
-
-```mermaid
-flowchart TD
-    A["Phone browser · crop, language and voice"] --> B["FastAPI · app/main.py"]
-    B --> C["Saaras v4 · transcribe speech"]
-    C --> D["Sarvam 105B · select tool and extract fields"]
-    D --> E{"Python · validate request"}
-    E -->|Question| F["Read from SQLite"]
-    E -->|Missing details or insufficient stock| G["Ask for details or explain refusal"]
-    E -->|Valid entry| H["Calculate cost and read back proposal"]
-    H --> P["Bulbul v3 · play proposal in browser"]
-    P --> I{"Farmer confirms?"}
-    I -->|No| J["Discard proposal"]
-    I -->|Yes| K["SQLite · recheck stock and commit changes"]
-    F --> L["Bulbul v3 · speak reply"]
-    G --> L
-    J --> L
-    K -->|Stock changed| G
-    K -->|Saved| L
-    L --> A
-```
-
-The planned SQLite transaction will save the activity, stock deduction and expense together after confirmation.
-
-## Run the app on Windows
-
-### First-time setup
-
-Install Python 3.12 and Node.js 22. Open PowerShell in the project folder and run these commands once, one line at a time. The prototype works without a Sarvam key.
+### Install
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-worker.txt
 npm ci
-npm run build
+Copy-Item .env.example .env -NoClobber
 ```
 
-### Start the app
+Set `SARVAM_API_KEY` in `.env` for speech and typed assistant questions. Keep credentials on the server. Git ignores `.env`.
 
-Run this command in PowerShell from the project folder.
+### Start the development servers
+
+Run FastAPI in one terminal.
 
 ```powershell
-.\.venv\Scripts\python.exe -m uvicorn app.main:app
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
 ```
 
-Open [agrivo](http://127.0.0.1:8000/) in your browser. Keep PowerShell open while you use the app. Press **Ctrl+C** to stop it.
+Run Vite in a second terminal.
 
-### Editing the app
+```powershell
+npm run dev
+```
 
-Keep the server running and enter `npm run dev` in a second PowerShell window. Open the address it prints to see frontend changes as you edit. Run `npm run build` to update the version served on port 8000.
+Open [localhost:5173](http://localhost:5173). Vite forwards API and WebSocket requests to FastAPI. Check the backend at [localhost:8000/api/health](http://localhost:8000/api/health).
 
-Run `.\.venv\Scripts\python.exe -m pytest` to check the backend.
+### Run a built version
+
+Stop the development servers, build the frontend and start FastAPI. Open [localhost:8000](http://localhost:8000). Repeat the build after frontend changes.
+
+```powershell
+npm run build
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --port 8000
+```
+
+## Voice setup
+
+Allow microphone access on localhost or an HTTPS site. Speech and assistant requests use Sarvam API credits.
+
+- **Ask once** in the assistant streams one question through FastAPI. The default limit is 25 seconds. **Long recording** lets you tap **Stop** when finished and defaults to 600 seconds. Set `LONG_RECORDING_SECONDS` in the server environment to adjust that limit.
+- Tap the glowing circle on **My farm** to start **Voice mode** through LiveKit. Set `LIVEKIT_URL`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` in `.env` alongside the Sarvam key. Run the worker in a separate terminal from the repository root. Sessions default to 600 seconds, configurable through `VOICE_SESSION_SECONDS`.
+
+```powershell
+.\.venv\Scripts\python.exe -m app.voice dev
+```
+
+Both modes use Sarvam **Saaras v4** for transcription, **Sarvam 105B Conversations** for tool selection and **Bulbul v3** for spoken replies. Python checks stock and calculates costs. The app uses Asia/Kolkata dates.
+
+## Vercel
+
+Import the repository with the **Vite** preset and the repository root as the project directory. The checked-in [Vercel configuration](vercel.json) builds the frontend into `dist` and routes `/api/*` to the FastAPI entry point in `api/index.py`.
+
+1. Set `SARVAM_API_KEY` in the Vercel project environment. For **Voice mode**, also set `LIVEKIT_URL`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`.
+2. Deploy and open `/api/health` on the deployment domain. Expect `{"status":"ok"}`. Open **Video** in the navigation to check the demo and English captions.
+3. Run the LiveKit worker separately on a long-running host with the same credentials. Restart the worker after upgrading so it registers as `agrivo`. The worker needs access to the same ledger as the API to answer farm questions.
+4. **Ask once** uses a WebSocket. Enable Fluid compute for WebSocket support and keep recordings within the function duration. The current configuration limits each invocation to 60 seconds.
+
+The website uses same-origin API requests. For a persistent farm ledger shared with the voice worker, run FastAPI and the worker on a host with a shared persistent disk. Vercel's temporary SQLite files are suitable for a demo and can disappear between requests.
+
+## Data storage
+
+| Location | Records |
+| --- | --- |
+| SQLite | Inventory, fertilizer and labour entries, associated expenses and proposals |
+| Browser local storage | Farm identifier, profile, preferences, tasks, other expenses and simulated invitations |
+
+The website uses the season ID `rabi-2026` and a separate ledger for each crop. Clearing browser storage removes the local records and the identifier used to access the ledger.
+
+SQLite defaults to `farm.sqlite3` in the repository root. On Vercel it defaults to temporary storage under `/tmp`. Set `AGRIVO_DB` to a database file on persistent storage when hosting. Existing deployments can still use `KISANMITRA_DB`.
+
+## API
+
+Open [FastAPI documentation](http://localhost:8000/docs) while the backend runs. Ledger routes share the prefix `/api/farms/{farm}/{crop}/{season}`.
+
+| Method and path | Purpose |
+| --- | --- |
+| `GET` on the prefix | Read inventory, history and expenses |
+| `POST /opening-stock` | Add an item with category, unit, quantity and unit price |
+| `POST /preview` | Preview fertilizer use with `item`, whole-unit `quantity` and `entry_date` |
+| `POST /labor/preview` | Preview wages with `workers`, `wage` and `entry_date` |
+| `POST /proposals/{token}/confirm` | Save the reviewed entry |
+| `POST /proposals/{token}/cancel` | Discard the proposal |
+
+For fertilizer use, `entry_date` accepts an ISO date or `today`. Use the preview response's `id` as the proposal token. Confirmation checks the current price and stock again, then writes the activity, stock deduction and expense in one transaction. Retrying confirmation avoids a duplicate charge.
+
+## Tests
+
+Run the Python tests with mocked Sarvam calls.
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest
+```
+
+For the browser check, start the built version on port 8000 and use Playwright Chromium or set `CHROME_PATH` to an installed Chrome executable.
+
+```powershell
+node tests/ledger-browser.mjs
+```
+
+## Project structure
+
+| Path | Responsibility |
+| --- | --- |
+| `static/index.html`, `static/src/` | React interface, browser storage and voice controls |
+| `app/main.py` | FastAPI routes and built frontend |
+| `app/sarvam.py` | Speech streaming, assistant requests and spoken replies |
+| `app/voice.py`, `app/voice_token.py` | LiveKit worker and session access |
+| `app/tools.py`, `app/db.py` | Ledger calculations, validation and SQLite transactions |
+| `tests/` | Python tests and browser workflow check |

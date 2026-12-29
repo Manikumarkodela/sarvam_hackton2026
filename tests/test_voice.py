@@ -63,7 +63,7 @@ def test_token_is_scoped_to_one_microphone_room(monkeypatch):
         assert not claims.video.can_publish_data
         assert claims.video.room_join and not claims.video.room_admin
         dispatch = claims.room_config.agents[0]
-        assert dispatch.agent_name == "kisanmitra"
+        assert dispatch.agent_name == "agrivo"
         assert json.loads(dispatch.metadata)["scope"] == list(body.values())
         assert json.loads(dispatch.metadata)["language"] == "en-IN"
         telugu = client.post("/api/voice/token", json={**body, "language": "te-IN"})
